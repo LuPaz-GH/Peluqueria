@@ -1,0 +1,254 @@
+﻿@page "/"
+
+<!-- Cinta animada superior estilo barbería minimalista -->
+<div class="barber-ribbon"></div>
+
+<!-- Barra de Navegación -->
+<header class="navbar">
+    <a href="/" class="brand-logo">
+        <span class="scissor-icon">✂</span> NOIR & BLADE
+    </a>
+
+    <nav class="nav-links">
+        <a href="#inicio">Inicio</a>
+        <a href="#catalogo">Productos</a>
+        <a href="#contacto">Contacto</a>
+    </nav>
+
+    <button class="cart-btn" @onclick="ToggleCart">
+        <span>BOLSA</span>
+        <span>(@Cart.Sum(i => i.Quantity))</span>
+    </button>
+</header>
+
+<!-- Hero Section con fondo estético de peluquería -->
+<section id="inicio" class="hero salon-pattern-bg">
+    <div class="hero-content">
+        <span class="hero-tag">Estética & Cuidado Capilar</span>
+        <h1>El arte del corte, ahora en tu rutina diaria.</h1>
+        <p>
+            Fórmulas profesionales de salón, ceras mate, aceites esenciales y herramientas 
+            de precisión seleccionadas por estilistas expertos.
+        </p>
+        <a href="#catalogo" class="btn-primary">Explorar Catálogo</a>
+    </div>
+
+    <div class="hero-visual">
+        <div class="hero-visual-inner">
+            <span style="font-size: 3rem; margin-bottom: 1rem;">✂</span>
+            <h3 style="font-size: 1.8rem; letter-spacing: 2px; margin-bottom: 0.5rem;">SALON SERIES</h3>
+            <p style="color: #bbbbbb; font-size: 0.9rem;">EDICIÓN MONOCROMO 2026</p>
+            <div style="width: 40px; height: 2px; background: #fff; margin: 1.5rem 0;"></div>
+            <span style="font-size: 0.8rem; letter-spacing: 1px;">ENVÍOS A TODO EL PAÍS</span>
+        </div>
+    </div>
+</section>
+
+<!-- Catálogo E-Commerce -->
+<section id="catalogo" class="shop-section">
+    <div class="section-header">
+        <div>
+            <span style="font-size: 0.8rem; text-transform: uppercase; letter-spacing: 2px; color: #666;">Tienda Oficial</span>
+            <h2>Productos Destacados</h2>
+        </div>
+
+        <div class="filter-group">
+            @foreach (var category in Categories)
+            {
+                <button class="filter-btn @(SelectedCategory == category ? "active" : "")"
+                        @onclick="() => SelectedCategory = category">
+                    @category
+                </button>
+            }
+        </div>
+    </div>
+
+    <div class="product-grid">
+        @foreach (var product in FilteredProducts)
+        {
+            <div class="product-card">
+                <div>
+                    <div class="product-img-box">
+                        @if (!string.IsNullOrEmpty(product.Badge))
+                        {
+                            <span class="product-badge">@product.Badge</span>
+                        }
+                        <span style="font-size: 2.8rem; opacity: 0.9;">@product.Icon</span>
+                        <span style="font-size: 0.75rem; letter-spacing: 2px; margin-top: 10px; color: #aaa;">
+                            NOIR & BLADE LAB
+                        </span>
+                    </div>
+
+                    <div class="product-info">
+                        <span class="product-category">@product.Category</span>
+                        <h3 class="product-title">@product.Name</h3>
+                        <p class="product-desc">@product.Description</p>
+                    </div>
+                </div>
+
+                <div class="product-info" style="padding-top: 0;">
+                    <div class="product-footer">
+                        <span class="product-price">$@product.Price.ToString("N2")</span>
+                        <button class="add-btn" @onclick="() => AddToCart(product)">
+                            + Agregar
+                        </button>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+</section>
+
+<!-- Carrito Lateral (Drawer) -->
+@if (IsCartOpen)
+{
+    <div class="cart-overlay" @onclick="ToggleCart">
+        <div class="cart-drawer" @onclick:stopPropagation="true">
+            <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e2e2e2; padding-bottom: 1rem;">
+                <h3>Tu Bolsa (@Cart.Sum(i => i.Quantity))</h3>
+                <button @onclick="ToggleCart" style="background: none; border: none; font-size: 1.5rem; cursor: pointer;">✕</button>
+            </div>
+
+            <div class="cart-items">
+                @if (!Cart.Any())
+                {
+                    <p style="color: #666; text-align: center; margin-top: 3rem;">Tu bolsa está vacía.</p>
+                }
+                else
+                {
+                    @foreach (var item in Cart)
+                    {
+                        <div class="cart-item">
+                            <div>
+                                <strong>@item.Product.Name</strong>
+                                <div style="font-size: 0.85rem; color: #666;">
+                                    $@item.Product.Price.ToString("N2") x @item.Quantity
+                                </div>
+                            </div>
+                            <div style="display: flex; gap: 8px; align-items: center;">
+                                <button @onclick="() => UpdateQuantity(item, -1)" style="padding: 2px 8px; cursor: pointer;">-</button>
+                                <span>@item.Quantity</span>
+                                <button @onclick="() => UpdateQuantity(item, 1)" style="padding: 2px 8px; cursor: pointer;">+</button>
+                            </div>
+                        </div>
+                    }
+                }
+            </div>
+
+            @if (Cart.Any())
+            {
+                <div style="border-top: 1px solid #e2e2e2; padding-top: 1rem;">
+                    <div style="display: flex; justify-content: space-between; font-size: 1.2rem; font-weight: 600; margin-bottom: 1rem;">
+                        <span>Total:</span>
+                        <span>$@Cart.Sum(i => i.Product.Price * i.Quantity).ToString("N2")</span>
+                    </div>
+                    <button class="btn-primary" style="width: 100%; text-align: center;" @onclick="Checkout">
+                        Finalizar Compra
+                    </button>
+                </div>
+            }
+        </div>
+    </div>
+}
+
+<!-- Footer con enlaces directos a páginas principales de IG, FB y WhatsApp -->
+<footer id="contacto" class="footer">
+    <div class="footer-grid">
+        <div>
+            <h3>✂ NOIR & BLADE</h3>
+            <p>
+                Estudio de estilismo contemporáneo y tienda oficial de cuidado capilar profesional. 
+                Calidad de salón en cada detalle.
+            </p>
+        </div>
+
+        <div>
+            <h3>Horarios del Salón</h3>
+            <p>Martes a Sábado: 10:00 - 20:00 hs</p>
+            <p>Domingos y Lunes: Cerrado</p>
+        </div>
+
+        <div>
+            <h3>Conecta con Nosotros</h3>
+            <p>Síguenos o escríbenos directamente desde nuestras plataformas oficiales:</p>
+            <div class="social-links">
+                <!-- Enlaces directos a páginas principales en nueva pestaña -->
+                <a href="https://www.instagram.com/" target="_blank" rel="noopener noreferrer" class="social-btn">
+                    Instagram
+                </a>
+                <a href="https://www.facebook.com/" target="_blank" rel="noopener noreferrer" class="social-btn">
+                    Facebook
+                </a>
+                <a href="https://web.whatsapp.com/" target="_blank" rel="noopener noreferrer" class="social-btn">
+                    WhatsApp
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <div class="footer-bottom">
+        © @DateTime.Now.Year NOIR & BLADE Salon & Store. Todos los derechos reservados.
+    </div>
+</footer>
+
+@code {
+    private bool IsCartOpen = false;
+    private string SelectedCategory = "Todos";
+    private List<string> Categories = new() { "Todos", "Styling", "Cuidado", "Herramientas" };
+
+    private List<Product> Products = new()
+    {
+        new Product(1, "Cera Mate Arquitectura", "Styling", "Fijación fuerte con acabado natural sin brillo ni residuos.", 18.50m, "Bestseller", "🧴"),
+        new Product(2, "Shampoo Carbón Activado", "Cuidado", "Limpieza profunda detox para cuero cabelludo y fibra capilar.", 22.00m, "Nuevo", "🫧"),
+        new Product(3, "Óleo Reparador Nocturno", "Cuidado", "Nutrición intensiva con argán puro y vitamina E.", 26.00m, "", "💧"),
+        new Product(4, "Tijera Microdentada Pro 6\"", "Herramientas", "Acero japonés templado de alta precisión para corte limpio.", 85.00m, "Pro", "✂"),
+        new Product(5, "Polvo Texturizador Volumen", "Styling", "Efecto densidad inmediata con control flexible todo el día.", 16.90m, "", "✨"),
+        new Product(6, "Secador Iónico Noir 2200W", "Herramientas", "Motor AC silencioso con control térmico y difusor incluido.", 110.00m, "Top", "💨")
+    };
+
+    private List<CartItem> Cart = new();
+
+    private IEnumerable<Product> FilteredProducts =>
+        SelectedCategory == "Todos"
+            ? Products
+            : Products.Where(p => p.Category == SelectedCategory);
+
+    private void ToggleCart() => IsCartOpen = !IsCartOpen;
+
+    private void AddToCart(Product product)
+    {
+        var existing = Cart.FirstOrDefault(c => c.Product.Id == product.Id);
+        if (existing != null)
+        {
+            existing.Quantity++;
+        }
+        else
+        {
+            Cart.Add(new CartItem { Product = product, Quantity = 1 });
+        }
+        IsCartOpen = true;
+    }
+
+    private void UpdateQuantity(CartItem item, int change)
+    {
+        item.Quantity += change;
+        if (item.Quantity <= 0)
+        {
+            Cart.Remove(item);
+        }
+    }
+
+    private void Checkout()
+    {
+        Cart.Clear();
+        IsCartOpen = false;
+    }
+
+    public record Product(int Id, string Name, string Category, string Description, decimal Price, string Badge, string Icon);
+
+    public class CartItem
+    {
+        public Product Product { get; set; } = default!;
+        public int Quantity { get; set; }
+    }
+}
