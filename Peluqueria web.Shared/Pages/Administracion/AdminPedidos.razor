@@ -1,0 +1,78 @@
+@inject ApiClient Api
+
+<div class="toolbar">
+    <label class="field inline">
+        <span>Mostrar</span>
+        <select class="input" @bind="Filtro" @bind:after="CargarAsync">
+            <option value="">Todos los pedidos</option>
+            @foreach (var e in Formato.EstadosPedido) { <option value="@e">@e</option> }
+        </select>
+    </label>
+    <button class="button button-outline small" @onclick="CargarAsync">ACTUALIZAR <span>↻</span></button>
+</div>
+
+@if (Mensaje is not null) { <p class="alert @(EsError ? "alert-error" : "alert-ok")">@Mensaje</p> }
+
+@if (Pedidos is null)
+{
+    <p class="page-loading">Cargando…</p>
+}
+else if (Pedidos.Count == 0)
+{
+    <p class="empty">No hay pedidos @(string.IsNullOrEmpty(Filtro) ? "" : $"en estado {Filtro}").</p>
+}
+else
+{
+    <p class="hint">@Pedidos.Count pedido(s) · Total: @Formato.Plata(Pedidos.Where(p => p.Estado != "Cancelado").Sum(p => p.Total))</p>
+    <div class="table-wrap">
+        <table class="data-table">
+            <thead><tr><th>N.º</th><th>Fecha</th><th>Cliente</th><th>Productos</th><th>Entrega</th><th>Pago</th><th>Total</th><th>Estado</th></tr></thead>
+            <tbody>
+                @foreach (var p in Pedidos)
+                {
+                    <tr>
+                        <td>@p.Id</td>
+                        <td>@Formato.FechaHora(p.Fecha)</td>
+                        <td>@p.Cliente</td>
+                        <td>@foreach (var i in p.Items) { <div>@i.Cantidad × @i.Producto</div> }</td>
+                        <td>@Formato.Entrega(p.Entrega)@if (p.DireccionEnvio is not null) { <div class="muted">@p.DireccionEnvio</div> }</td>
+                        <td>@Formato.Pago(p.MetodoPago)</td>
+                        <td><b>@Formato.Plata(p.Total)</b>@if (p.CostoEnvio > 0) { <div class="muted">envío @Formato.Plata(p.CostoEnvio)</div> }</td>
+                        <td>
+                            <select class="input estado-@p.Estado.ToLowerInvariant()" value="@p.Estado" disabled="@(p.Estado == "Cancelado")"
+                                    @onchange="e => CambiarEstadoAsync(p, e.Value?.ToString())">
+                                @foreach (var e in Formato.EstadosPedido) { <option value="@e">@e</option> }
+                            </select>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <p class="hint">Si cancelás un pedido, el stock de sus productos vuelve a la tienda. Un pedido cancelado no se puede reabrir.</p>
+}
+
+@code {
+    private List<Pedido>? Pedidos;
+    private string Filtro = "";
+    private string? Mensaje;
+    private bool EsError;
+
+    protected override Task OnInitializedAsync() => CargarAsync();
+
+    private async Task CargarAsync()
+    {
+        var r = await Api.TodosLosPedidosAsync(Filtro);
+        Pedidos = r.Dato ?? [];
+        if (!r.Ok) { Mensaje = r.Error; EsError = true; }
+    }
+
+    private async Task CambiarEstadoAsync(Pedido pedido, string? estado)
+    {
+        if (estado is null || estado == pedido.Estado) return;
+        var r = await Api.CambiarEstadoPedidoAsync(pedido.Id, estado);
+        Mensaje = r.Ok ? $"Pedido n.º {pedido.Id}: ahora está {estado}." : r.Error;
+        EsError = !r.Ok;
+        await CargarAsync();
+    }
+}

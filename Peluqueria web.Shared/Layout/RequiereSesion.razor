@@ -1,0 +1,64 @@
+@* Envuelve las páginas que necesitan que el usuario haya iniciado sesión.
+   Si no inició sesión, lo manda a /ingresar y después lo trae de vuelta. *@
+@implements IDisposable
+@inject SesionService Sesion
+@inject NavigationManager Nav
+
+@if (!Sesion.Listo || !Sesion.Logueado)
+{
+    <p class="page-loading">Cargando…</p>
+}
+else if (SoloAdmin && !Sesion.EsAdmin)
+{
+    <div class="page narrow">
+        <h1 class="page-title">Sin permiso</h1>
+        <p class="page-lead">Esta sección es solo para la administración de la peluquería.</p>
+        <a class="button button-dark" href="/">VOLVER A LA TIENDA <span>↗</span></a>
+    </div>
+}
+else
+{
+    @ChildContent
+}
+
+@code {
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public bool SoloAdmin { get; set; }
+
+    // Se llama una sola vez, cuando ya se sabe que el usuario puede ver la página.
+    [Parameter] public EventCallback AlEstarListo { get; set; }
+
+    private bool avisado;
+
+    protected override void OnInitialized() => Sesion.Cambio += AlCambiarSesion;
+
+    protected override Task OnParametersSetAsync() => RevisarAsync();
+
+    private void AlCambiarSesion() => InvokeAsync(async () =>
+    {
+        await RevisarAsync();
+        StateHasChanged();
+    });
+
+    private async Task RevisarAsync()
+    {
+        if (!Sesion.Listo) return;
+
+        if (!Sesion.Logueado)
+        {
+            var volver = "/" + Nav.ToBaseRelativePath(Nav.Uri);
+            Nav.NavigateTo($"/ingresar?volver={Uri.EscapeDataString(volver)}");
+            return;
+        }
+
+        if (SoloAdmin && !Sesion.EsAdmin) return;
+
+        if (!avisado)
+        {
+            avisado = true;
+            await AlEstarListo.InvokeAsync();
+        }
+    }
+
+    public void Dispose() => Sesion.Cambio -= AlCambiarSesion;
+}

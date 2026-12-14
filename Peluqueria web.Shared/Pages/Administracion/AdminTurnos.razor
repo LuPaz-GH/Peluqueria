@@ -1,0 +1,97 @@
+@inject ApiClient Api
+
+<div class="toolbar">
+    @if (!DandoTurno)
+    {
+        <button class="button button-dark small" @onclick="() => { DandoTurno = true; Mensaje = null; }">+ DAR TURNO</button>
+    }
+    <label class="field inline">
+        <span>Día</span>
+        <input class="input" type="date" @bind="Dia" @bind:after="CargarAsync" />
+    </label>
+    <button class="button button-outline small" @onclick="Hoy">HOY</button>
+    <button class="button button-outline small" @onclick="Todos">VER TODOS</button>
+</div>
+
+@if (Mensaje is not null) { <p class="alert @(EsError ? "alert-error" : "alert-ok")">@Mensaje</p> }
+
+@if (DandoTurno)
+{
+    <AdminDarTurno AlCrear="TurnoDadoAsync" AlCancelar="() => DandoTurno = false" />
+}
+
+<h3 class="section-title">@(Dia is null ? "Todos los turnos" : Formato.FechaLarga(Dia.Value.ToDateTime(TimeOnly.MinValue)))</h3>
+
+@if (Turnos is null)
+{
+    <p class="page-loading">Cargando…</p>
+}
+else if (Turnos.Count == 0)
+{
+    <p class="empty">No hay turnos para mostrar.</p>
+}
+else
+{
+    <div class="table-wrap">
+        <table class="data-table">
+            <thead><tr>@if (Dia is null) { <th>Día</th> }<th>Horario</th><th>Cliente</th><th>Servicio</th><th>Notas</th><th>Estado</th></tr></thead>
+            <tbody>
+                @foreach (var t in Turnos)
+                {
+                    <tr class="@(t.Estado == "Cancelado" ? "row-muted" : "")">
+                        @if (Dia is null) { <td>@Formato.Fecha(t.Inicio)</td> }
+                        <td><b>@Formato.Hora(t.Inicio)</b> a @Formato.Hora(t.Fin)</td>
+                        <td>@t.Cliente@if (!string.IsNullOrEmpty(t.Telefono)) { <div class="muted"><a href="tel:@t.Telefono">@t.Telefono</a></div> }</td>
+                        <td>@t.Servicio</td>
+                        <td>@t.Notas</td>
+                        <td>
+                            <select class="input estado-@t.Estado.ToLowerInvariant()" value="@t.Estado" @onchange="e => CambiarEstadoAsync(t, e.Value?.ToString())">
+                                @foreach (var e in Formato.EstadosTurno) { <option value="@e">@e</option> }
+                            </select>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    private List<Turno>? Turnos;
+    private DateOnly? Dia = DateOnly.FromDateTime(DateTime.Today);
+    private string? Mensaje;
+    private bool EsError;
+    private bool DandoTurno;
+
+    protected override Task OnInitializedAsync() => CargarAsync();
+
+    // Después de dar un turno se muestra la agenda de ese día.
+    private async Task TurnoDadoAsync(Turno turno)
+    {
+        DandoTurno = false;
+        Dia = DateOnly.FromDateTime(turno.Inicio);
+        await CargarAsync();
+        Mensaje = $"Listo: turno de {turno.Servicio} para {turno.Cliente}, {Formato.FechaLarga(turno.Inicio)} a las {Formato.Hora(turno.Inicio)} h.";
+        EsError = false;
+    }
+
+    private Task Hoy() { Dia = DateOnly.FromDateTime(DateTime.Today); return CargarAsync(); }
+    private Task Todos() { Dia = null; return CargarAsync(); }
+
+    private async Task CargarAsync()
+    {
+        Turnos = null;
+        var r = await Api.AgendaAsync(Dia);
+        Turnos = r.Dato ?? [];
+        if (!r.Ok) { Mensaje = r.Error; EsError = true; }
+    }
+
+    private async Task CambiarEstadoAsync(Turno turno, string? estado)
+    {
+        if (estado is null || estado == turno.Estado) return;
+        var r = await Api.CambiarEstadoTurnoAsync(turno.Id, estado);
+        Mensaje = r.Ok ? $"Turno de {turno.Cliente} ({Formato.Hora(turno.Inicio)}): {estado}." : r.Error;
+        EsError = !r.Ok;
+        await CargarAsync();
+    }
+}

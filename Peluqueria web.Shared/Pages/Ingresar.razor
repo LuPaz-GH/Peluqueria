@@ -1,0 +1,91 @@
+@page "/ingresar"
+@inject ApiClient Api
+@inject SesionService Sesion
+@inject NavigationManager Nav
+
+<PageTitle>Ingresar — Atelier</PageTitle>
+
+<div class="page narrow">
+    <p class="eyebrow">TU CUENTA</p>
+    <h1 class="page-title">@(CrearCuenta ? "Creá tu cuenta" : "Ingresá a tu cuenta")</h1>
+    <p class="page-lead">@(CrearCuenta ? "Con tu cuenta podés comprar, reservar turnos y ver tus pedidos." : "Ingresá para terminar tu compra o reservar un turno.")</p>
+
+    <div class="tabs" role="tablist">
+        <button class="tab @(!CrearCuenta ? "active" : "")" role="tab" @onclick="() => Cambiar(false)">Ingresar</button>
+        <button class="tab @(CrearCuenta ? "active" : "")" role="tab" @onclick="() => Cambiar(true)">Crear cuenta</button>
+    </div>
+
+    <form class="card form" @onsubmit="Enviar" @onsubmit:preventDefault>
+        @if (CrearCuenta)
+        {
+            <label class="field">
+                <span>Nombre y apellido</span>
+                <input class="input" @bind="Nombre" autocomplete="name" required maxlength="100" />
+            </label>
+        }
+        <label class="field">
+            <span>Email</span>
+            <input class="input" type="email" @bind="Email" autocomplete="email" required />
+        </label>
+        <label class="field">
+            <span>Contraseña</span>
+            <input class="input" type="password" @bind="Password" autocomplete="@(CrearCuenta ? "new-password" : "current-password")" required minlength="@(CrearCuenta ? 6 : 1)" />
+            @if (CrearCuenta) { <small class="hint">Mínimo 6 caracteres.</small> }
+        </label>
+        @if (CrearCuenta)
+        {
+            <label class="field">
+                <span>Teléfono <em>(opcional)</em></span>
+                <input class="input" type="tel" @bind="Telefono" autocomplete="tel" />
+            </label>
+        }
+
+        @if (Error is not null) { <p class="alert alert-error">@Error</p> }
+
+        <button class="button button-dark full" type="submit" disabled="@Enviando">
+            @(Enviando ? "UN MOMENTO…" : CrearCuenta ? "CREAR CUENTA" : "INGRESAR") <span>↗</span>
+        </button>
+    </form>
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "volver")] public string? Volver { get; set; }
+
+    private bool CrearCuenta;
+    private string Nombre = "", Email = "", Password = "", Telefono = "";
+    private string? Error;
+    private bool Enviando;
+
+    private void Cambiar(bool crear)
+    {
+        CrearCuenta = crear;
+        Error = null;
+    }
+
+    private async Task Enviar()
+    {
+        Error = null;
+        if (CrearCuenta && string.IsNullOrWhiteSpace(Nombre)) { Error = "Escribí tu nombre."; return; }
+        if (string.IsNullOrWhiteSpace(Email) || string.IsNullOrWhiteSpace(Password)) { Error = "Completá el email y la contraseña."; return; }
+        if (CrearCuenta && Password.Length < 6) { Error = "La contraseña tiene que tener al menos 6 caracteres."; return; }
+
+        Enviando = true;
+        var resultado = CrearCuenta
+            ? await Api.RegistroAsync(Nombre, Email, Password, Telefono)
+            : await Api.LoginAsync(Email, Password);
+        Enviando = false;
+
+        if (!resultado.Ok) { Error = resultado.Error; return; }
+
+        await Sesion.IniciarAsync(resultado.Dato!);
+        Nav.NavigateTo(DestinoSeguro());
+    }
+
+    // Solo se vuelve a páginas de este mismo sitio.
+    private string DestinoSeguro()
+    {
+        if (!string.IsNullOrEmpty(Volver) && Volver.StartsWith('/') && !Volver.StartsWith("//") && !Volver.StartsWith("/\\") && !Volver.StartsWith("/ingresar"))
+            return Volver;
+        return Sesion.EsAdmin ? "/admin" : "/";
+    }
+}

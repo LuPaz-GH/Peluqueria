@@ -1,0 +1,101 @@
+@page "/pago/resultado"
+@inject ApiClient Api
+@inject NavigationManager Nav
+
+@* Mercado Pago devuelve al cliente acá después de pagar (o de cancelar el pago). *@
+
+<PageTitle>Resultado del pago — Atelier</PageTitle>
+
+<RequiereSesion AlEstarListo="VerificarAsync">
+    <div class="page">
+        <div class="narrow center">
+            @if (Cargando)
+            {
+                <p class="eyebrow">UN MOMENTO</p>
+                <h1 class="page-title">Estamos confirmando tu pago…</h1>
+            }
+            else if (Estado == "approved")
+            {
+                <p class="eyebrow">¡GRACIAS POR TU COMPRA!</p>
+                <h1 class="page-title">¡Pago aprobado!</h1>
+                <p class="page-lead">Tu pedido n.º @Pedido?.Id por <b>@Formato.Plata(Pedido?.Total ?? 0)</b> ya está pagado. Te avisamos cuando esté listo.</p>
+            }
+            else if (Estado is "pending" or "in_process" or "authorized")
+            {
+                <p class="eyebrow">PAGO EN PROCESO</p>
+                <h1 class="page-title">Tu pago se está procesando</h1>
+                <p class="page-lead">Mercado Pago todavía no lo confirmó. Puede tardar unos minutos; lo vas a ver como <b>Pagado</b> en Mi cuenta cuando se acredite.</p>
+            }
+            else
+            {
+                <p class="eyebrow">NO SE COMPLETÓ EL PAGO</p>
+                <h1 class="page-title">@(Estado is "rejected" ? "El pago fue rechazado" : "El pago no se completó")</h1>
+                <p class="page-lead">Tu pedido sigue guardado. Podés intentar de nuevo con otra tarjeta o medio de pago.</p>
+                @if (Error is not null) { <p class="alert alert-error">@Error</p> }
+                @if (PedidoId is not null)
+                {
+                    <button class="button button-dark" @onclick="ReintentarAsync" disabled="@Reintentando">
+                        @(Reintentando ? "ABRIENDO MERCADO PAGO…" : "INTENTAR DE NUEVO") <span>↗</span>
+                    </button>
+                }
+            }
+
+            @if (!Cargando)
+            {
+                <div class="actions-row">
+                    <a class="button button-outline" href="/mi-cuenta">VER MIS PEDIDOS <span>↗</span></a>
+                    <a class="button button-outline" href="/">VOLVER A LA TIENDA <span>↗</span></a>
+                </div>
+            }
+        </div>
+    </div>
+</RequiereSesion>
+
+@code {
+    // Datos que agrega Mercado Pago a la dirección al volver.
+    [SupplyParameterFromQuery(Name = "payment_id")] public string? PaymentId { get; set; }
+    [SupplyParameterFromQuery(Name = "collection_id")] public string? CollectionId { get; set; }
+    [SupplyParameterFromQuery(Name = "external_reference")] public string? ExternalReference { get; set; }
+
+    private bool Cargando = true;
+    private bool Reintentando;
+    private string? Estado;
+    private string? Error;
+    private Pedido? Pedido;
+
+    private int? PedidoId => Pedido?.Id ?? (int.TryParse(ExternalReference, out var id) ? id : null);
+
+    private async Task VerificarAsync()
+    {
+        var pagoId = PaymentId is { Length: > 0 } and not "null" ? PaymentId : CollectionId is { Length: > 0 } and not "null" ? CollectionId : null;
+        if (pagoId is not null)
+        {
+            // Lo que dice la dirección no alcanza: la API le pregunta a Mercado Pago el estado real.
+            var r = await Api.ConfirmarPagoAsync(pagoId);
+            if (r.Ok)
+            {
+                Estado = r.Dato!.EstadoPago;
+                Pedido = r.Dato.Pedido;
+            }
+            else
+            {
+                Error = r.Error;
+            }
+        }
+        Cargando = false;
+    }
+
+    private async Task ReintentarAsync()
+    {
+        Error = null;
+        Reintentando = true;
+        var link = await Api.LinkMercadoPagoAsync(PedidoId!.Value);
+        if (!link.Ok)
+        {
+            Reintentando = false;
+            Error = link.Error;
+            return;
+        }
+        Nav.NavigateTo(link.Dato!.Url, forceLoad: true);
+    }
+}

@@ -1,0 +1,99 @@
+@inject ApiClient Api
+
+<div class="toolbar">
+    <button class="button button-dark small" @onclick="Nuevo">+ NUEVO SERVICIO</button>
+</div>
+
+@if (Mensaje is not null) { <p class="alert @(EsError ? "alert-error" : "alert-ok")">@Mensaje</p> }
+
+@if (Form is not null)
+{
+    <form class="card form admin-form" @onsubmit="GuardarAsync" @onsubmit:preventDefault>
+        <h3 class="card-title">@(EditandoId is null ? "Nuevo servicio" : $"Editar: {Form.Nombre}")</h3>
+        <div class="form-grid">
+            <label class="field"><span>Nombre</span><input class="input" @bind="Form.Nombre" required maxlength="100" /></label>
+            <label class="field"><span>Precio ($)</span><input class="input" type="number" min="0" step="100" @bind="Form.Precio" required /></label>
+            <label class="field"><span>Duración (minutos)</span><input class="input" type="number" min="5" max="600" step="5" @bind="Form.DuracionMinutos" required /></label>
+            <label class="field"><span>Descripción</span><input class="input" @bind="Form.Descripcion" maxlength="300" /></label>
+        </div>
+        <label class="check"><input type="checkbox" @bind="Form.Activo" /> Se puede reservar</label>
+        <div class="actions-row">
+            <button class="button button-dark" type="submit" disabled="@Guardando">@(Guardando ? "GUARDANDO…" : "GUARDAR") <span>↗</span></button>
+            <button class="button button-outline" type="button" @onclick="Cancelar">CANCELAR</button>
+        </div>
+    </form>
+}
+
+@if (Servicios is null)
+{
+    <p class="page-loading">Cargando…</p>
+}
+else
+{
+    <div class="table-wrap">
+        <table class="data-table">
+            <thead><tr><th>Servicio</th><th>Precio</th><th>Duración</th><th>Estado</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var s in Servicios)
+                {
+                    <tr class="@(s.Activo ? "" : "row-muted")">
+                        <td><b>@s.Nombre</b><div class="muted">@s.Descripcion</div></td>
+                        <td>@Formato.Plata(s.Precio)</td>
+                        <td>@Formato.Duracion(s.DuracionMinutos)</td>
+                        <td><span class="badge @(s.Activo ? "badge-pagado" : "badge-cancelado")">@(s.Activo ? "Disponible" : "Oculto")</span></td>
+                        <td class="row-actions">
+                            <button class="link-button" @onclick="() => Editar(s)">Editar</button>
+                            <button class="link-button" @onclick="() => AlternarVisibleAsync(s)">@(s.Activo ? "Ocultar" : "Mostrar")</button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    private List<Servicio>? Servicios;
+    private ServicioForm? Form;
+    private int? EditandoId;
+    private bool Guardando;
+    private string? Mensaje;
+    private bool EsError;
+
+    protected override Task OnInitializedAsync() => CargarAsync();
+
+    private async Task CargarAsync()
+    {
+        var r = await Api.ServiciosAsync(incluirInactivos: true);
+        Servicios = r.Dato ?? [];
+        if (!r.Ok) { Mensaje = r.Error; EsError = true; }
+    }
+
+    private void Nuevo() { EditandoId = null; Form = new ServicioForm(); Mensaje = null; }
+    private void Editar(Servicio s) { EditandoId = s.Id; Form = ServicioForm.Desde(s); Mensaje = null; }
+    private void Cancelar() { Form = null; EditandoId = null; }
+
+    private async Task GuardarAsync()
+    {
+        if (Form is null) return;
+        Guardando = true;
+        var r = EditandoId is null ? await Api.CrearServicioAsync(Form) : await Api.EditarServicioAsync(EditandoId.Value, Form);
+        Guardando = false;
+
+        if (!r.Ok) { Mensaje = r.Error; EsError = true; return; }
+        Mensaje = $"Se guardó {r.Dato!.Nombre}.";
+        EsError = false;
+        Cancelar();
+        await CargarAsync();
+    }
+
+    private async Task AlternarVisibleAsync(Servicio s)
+    {
+        var form = ServicioForm.Desde(s);
+        form.Activo = !s.Activo;
+        var r = await Api.EditarServicioAsync(s.Id, form);
+        Mensaje = r.Ok ? $"{s.Nombre} ahora está {(form.Activo ? "disponible" : "oculto")}." : r.Error;
+        EsError = !r.Ok;
+        await CargarAsync();
+    }
+}

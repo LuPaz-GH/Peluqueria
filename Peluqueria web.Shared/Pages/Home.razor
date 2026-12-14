@@ -1,102 +1,93 @@
 @page "/"
-@using System.Globalization
-@using Peluqueria_web.Shared.Services
-@inject IFormFactor FormFactor
+@implements IDisposable
+@inject ApiClient Api
+@inject CarritoService Carrito
 
 <PageTitle>Atelier — belleza en cada detalle</PageTitle>
 
-<div class="storefront" id="inicio">
-    <div class="announcement">ENVÍO GRATIS EN COMPRAS SUPERIORES A $80.000 <span>✦</span> BELLEZA QUE SE SIENTE</div>
-    <header class="store-header">
-        <a class="wordmark" href="#inicio" aria-label="Atelier inicio">ATELIER<span>.</span><small>HAIR & BEAUTY</small></a>
-        <nav class="main-nav" aria-label="Navegación principal">
-            <a href="#productos">Tienda</a><a href="#ritual">Nuestro ritual</a><a href="#contacto">Contacto</a>
-        </nav>
-        <button class="cart-button" @onclick="ToggleCart" aria-label="Abrir carrito">Bolsa <span>@CartCount</span></button>
-    </header>
+<section class="hero">
+    <div class="hero-copy">
+        <p class="eyebrow">CUIDADO PROFESIONAL · BUENOS AIRES</p>
+        <h1>Tu pelo.<br />Tu <em>mejor versión.</em></h1>
+        <p class="hero-description">Una selección curada de productos para que el ritual del salón te acompañe todos los días.</p>
+        <div class="hero-buttons">
+            <a class="button button-light" href="/#productos">DESCUBRÍ LA COLECCIÓN <span>↗</span></a>
+            <a class="button button-outline-light" href="/turnos">RESERVÁ TU TURNO <span>↗</span></a>
+        </div>
+        <div class="hero-note"><span class="note-star">✳</span><span>Rituales simples.<br />Resultados extraordinarios.</span></div>
+    </div>
+    <div class="hero-visual" role="img" aria-label="Interior moderno de salón de peluquería">
+        <div class="hero-caption"><span>01 / 03</span><span>THE ART OF HAIR</span></div>
+        <div class="hero-seal">SALON<br />QUALITY<br /><b>✳</b></div>
+    </div>
+    <div class="hero-index">EST. 2024&nbsp; — &nbsp;BUENOS AIRES</div>
+</section>
 
-    <main>
-        <section class="hero">
-            <div class="hero-copy">
-                <p class="eyebrow">CUIDADO PROFESIONAL · BUENOS AIRES</p>
-                <h1>Tu pelo.<br />Tu <em>mejor versión.</em></h1>
-                <p class="hero-description">Una selección curada de productos para que el ritual del salón te acompañe todos los días.</p>
-                <a class="button button-light" href="#productos">DESCUBRÍ LA COLECCIÓN <span>↗</span></a>
-                <div class="hero-note"><span class="note-star">✳</span><span>Rituales simples.<br />Resultados extraordinarios.</span></div>
-            </div>
-            <div class="hero-visual" role="img" aria-label="Interior moderno de salón de peluquería">
-                <div class="hero-caption"><span>01 / 03</span><span>THE ART OF HAIR</span></div>
-                <div class="hero-seal">SALON<br />QUALITY<br /><b>✳</b></div>
-            </div>
-            <div class="hero-index">EST. 2024&nbsp; — &nbsp;BUENOS AIRES</div>
-        </section>
+<section class="benefits" aria-label="Beneficios"><span>✳ PRODUCTOS PROFESIONALES</span><span>✳ SELECCIÓN CONSCIENTE</span><span>✳ ENVÍOS A TODO EL PAÍS</span><span>✳ ASESORAMIENTO PERSONAL</span></section>
 
-        <section class="benefits" aria-label="Beneficios"><span>✳ PRODUCTOS PROFESIONALES</span><span>✳ SELECCIÓN CONSCIENTE</span><span>✳ ENVÍOS A TODO EL PAÍS</span><span>✳ ASESORAMIENTO PERSONAL</span></section>
+<section class="products-section" id="productos">
+    <div class="section-heading"><div><p class="eyebrow">LO MEJOR PARA VOS</p><h2>La selección <em>Atelier</em></h2></div><a class="text-link" href="/#productos" @onclick="() => SelectedCategory = Todo">VER TODO <span>↗</span></a></div>
+    <div class="category-tabs" role="group" aria-label="Filtrar productos">
+        @foreach (var category in Categories)
+        {
+            <button class="category-tab @(SelectedCategory == category ? "active" : "")" @onclick="() => SelectedCategory = category">@category</button>
+        }
+    </div>
 
-        <section class="products-section" id="productos">
-            <div class="section-heading"><div><p class="eyebrow">LO MEJOR PARA VOS</p><h2>La selección <em>Atelier</em></h2></div><a class="text-link" href="#productos">VER TODO <span>↗</span></a></div>
-            <div class="category-tabs" role="group" aria-label="Filtrar productos">
-                @foreach (var category in Categories)
-                {
-                    <button class="category-tab @(SelectedCategory == category ? "active" : "")" @onclick="() => SelectedCategory = category">@category</button>
-                }
-            </div>
-            <div class="product-grid">
-                @foreach (var product in FilteredProducts)
-                {
-                    <article class="product-card">
-                        <div class="product-art @product.Tone">
-                            <span class="product-tag">@product.Tag</span>
-                            <div class="bottle" aria-hidden="true"><div class="bottle-cap"></div><div class="bottle-label"><small>ATELIER</small><b>@product.ShortName</b><i>PROFESSIONAL HAIRCARE</i></div></div>
-                            <button class="quick-add" @onclick="() => AddToCart(product)" aria-label="Agregar @product.Name al carrito">+</button>
-                        </div>
-                        <div class="product-info"><div><h3>@product.Name</h3><p>@product.Category · @product.Size</p></div><strong>@Money(product.Price)</strong></div>
-                    </article>
-                }
-            </div>
-        </section>
-
-        <section class="ritual-section" id="ritual">
-            <div class="ritual-image"><div class="ritual-stamp">CUIDADO<br />CON INTENCIÓN</div></div>
-            <div class="ritual-copy"><p class="eyebrow">MÁS QUE UNA TIENDA</p><h2>Un buen día<br />empieza con <em>un ritual.</em></h2><p>Creemos que cuidar tu pelo también es regalarte un momento. Por eso elegimos fórmulas que funcionan y productos que dan ganas de usar.</p><a class="button button-dark" href="#productos">ENCONTRÁ TU RITUAL <span>↗</span></a></div>
-        </section>
-        <section class="quote-band"><span>“</span><p>La belleza está en sentirte bien<br />en tu propia piel.</p><small>EL ESPÍRITU ATELIER</small></section>
-    </main>
-
-    <footer id="contacto">
-        <div class="footer-main"><div><a class="wordmark footer-mark" href="#inicio">ATELIER<span>.</span><small>HAIR & BEAUTY</small></a><p class="footer-blurb">Tu espacio para descubrir<br />una nueva forma de cuidarte.</p></div><div><h4>EXPLORÁ</h4><a href="#productos">Productos</a><a href="#ritual">Nuestro ritual</a><a href="#contacto">Preguntas frecuentes</a></div><div><h4>ENCONTRANOS</h4><a href="https://www.instagram.com/" target="_blank" rel="noopener noreferrer">Instagram ↗</a><a href="https://www.facebook.com/" target="_blank" rel="noopener noreferrer">Facebook ↗</a><a href="https://wa.me/" target="_blank" rel="noopener noreferrer">WhatsApp ↗</a></div><div class="newsletter"><h4>UNA NOTA DE BELLEZA</h4><p>Novedades, inspiración y favoritos de temporada.</p><div class="newsletter-input"><input type="email" placeholder="Tu email" aria-label="Tu email" /><button aria-label="Suscribirme">→</button></div></div></div>
-        <div class="footer-bottom"><span>© 2026 ATELIER HAIR & BEAUTY</span><span>HECHO CON ♥ EN BUENOS AIRES</span><span>@FormFactor.GetPlatform()</span></div>
-    </footer>
-    @if (CartOpen)
+    @if (Error is not null)
     {
-        <div class="cart-backdrop" @onclick="ToggleCart"></div>
-        <aside class="cart-panel" aria-label="Tu bolsa de compras"><div class="cart-heading"><h2>Tu bolsa <span>(@CartCount)</span></h2><button @onclick="ToggleCart" aria-label="Cerrar carrito">×</button></div>
-            @if (CartCount == 0) { <p class="empty-cart">Todavía no agregaste productos.<br /><a href="#productos" @onclick="ToggleCart">Explorá la colección ↗</a></p> }
-            else { @foreach (var item in Cart) { <div class="cart-item"><div class="cart-thumb @item.Product.Tone">✳</div><div><b>@item.Product.Name</b><small>@item.Quantity × @Money(item.Product.Price)</small></div><button @onclick="() => RemoveFromCart(item.Product.Id)" aria-label="Quitar producto">×</button></div> } <div class="cart-total"><span>Subtotal</span><b>@Money(CartTotal)</b></div><button class="button button-dark checkout-button">CONTINUAR CON LA COMPRA <span>↗</span></button><p class="cart-hint">Envío calculado al finalizar tu compra.</p> }
-        </aside>
+        <p class="alert alert-error">No pudimos cargar los productos. @Error</p>
     }
-</div>
+    else if (Products is null)
+    {
+        <p class="page-loading">Cargando productos…</p>
+    }
+    else
+    {
+        <div class="product-grid">
+            @foreach (var product in FilteredProducts)
+            {
+                var sinStock = product.Stock <= Carrito.CantidadDe(product.Id);
+                <article class="product-card">
+                    <div class="product-art @product.Tono">
+                        <span class="product-tag">@(product.Stock == 0 ? "SIN STOCK" : product.Etiqueta)</span>
+                        <div class="bottle" aria-hidden="true"><div class="bottle-cap"></div><div class="bottle-label"><small>ATELIER</small><b>@product.NombreCorto</b><i>PROFESSIONAL HAIRCARE</i></div></div>
+                        <button class="quick-add" @onclick="() => Carrito.AgregarAsync(product)" disabled="@sinStock"
+                                title="@(sinStock ? "No hay más stock" : "Agregar a la bolsa")" aria-label="Agregar @product.Nombre a la bolsa">+</button>
+                    </div>
+                    <div class="product-info"><div><h3>@product.Nombre</h3><p>@product.Categoria · @product.Tamanio</p></div><strong>@Formato.Plata(product.Precio)</strong></div>
+                </article>
+            }
+        </div>
+    }
+</section>
+
+<section class="ritual-section" id="ritual">
+    <div class="ritual-image"><div class="ritual-stamp">CUIDADO<br />CON INTENCIÓN</div></div>
+    <div class="ritual-copy"><p class="eyebrow">MÁS QUE UNA TIENDA</p><h2>Un buen día<br />empieza con <em>un ritual.</em></h2><p>Creemos que cuidar tu pelo también es regalarte un momento. Por eso elegimos fórmulas que funcionan y productos que dan ganas de usar.</p><a class="button button-dark" href="/turnos">RESERVÁ TU TURNO <span>↗</span></a></div>
+</section>
+<section class="quote-band"><span>“</span><p>La belleza está en sentirte bien<br />en tu propia piel.</p><small>EL ESPÍRITU ATELIER</small></section>
 
 @code {
-    private readonly string[] Categories = ["Todo", "Cuidado capilar", "Styling", "Herramientas"];
-    private readonly List<Product> Products = [
-        new(1,"Shampoo Repair","Cuidado capilar","250 ml",28500,"BEST SELLER","Repair","sand"),
-        new(2,"Máscara Nutritiva","Cuidado capilar","200 ml",32100,"FAVORITO","Nourish","rose"),
-        new(3,"Aceite Lumière","Styling","50 ml",24900,"NUEVO","Lumière","sage"),
-        new(4,"Spray Texturizador","Styling","150 ml",21800,"ESENCIAL","Texture","blue"),
-        new(5,"Cepillo Sculpt","Herramientas","1 unidad",35900,"PRO TOOL","Sculpt","rose"),
-        new(6,"Acondicionador Silk","Cuidado capilar","250 ml",27900,"RITUAL","Silk","sand")
-    ];
-    private readonly List<CartItem> Cart = [];
-    private string SelectedCategory = "Todo";
-    private bool CartOpen;
-    private IEnumerable<Product> FilteredProducts => SelectedCategory == "Todo" ? Products : Products.Where(p => p.Category == SelectedCategory);
-    private int CartCount => Cart.Sum(item => item.Quantity);
-    private decimal CartTotal => Cart.Sum(item => item.Product.Price * item.Quantity);
-    private void ToggleCart() => CartOpen = !CartOpen;
-    private void AddToCart(Product product) { var item = Cart.FirstOrDefault(i => i.Product.Id == product.Id); if (item is null) Cart.Add(new(product, 1)); else item.Quantity++; CartOpen = true; }
-    private void RemoveFromCart(int id) => Cart.RemoveAll(item => item.Product.Id == id);
-    private static string Money(decimal value) => value.ToString("C0", CultureInfo.GetCultureInfo("es-AR"));
-    private record Product(int Id, string Name, string Category, string Size, decimal Price, string Tag, string ShortName, string Tone);
-    private class CartItem(Product product, int quantity) { public Product Product { get; } = product; public int Quantity { get; set; } = quantity; }
+    private const string Todo = "Todo";
+    private List<Producto>? Products;
+    private string? Error;
+    private string SelectedCategory = Todo;
+
+    private IEnumerable<string> Categories =>
+        new[] { Todo }.Concat(Products?.Select(p => p.Categoria).Distinct().Order() ?? Enumerable.Empty<string>());
+
+    private IEnumerable<Producto> FilteredProducts =>
+        SelectedCategory == Todo ? Products! : Products!.Where(p => p.Categoria == SelectedCategory);
+
+    private void Refrescar() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Carrito.Cambio -= Refrescar;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Carrito.Cambio += Refrescar;
+        var resultado = await Api.ProductosAsync();
+        Products = resultado.Dato;
+        Error = resultado.Error;
+    }
 }

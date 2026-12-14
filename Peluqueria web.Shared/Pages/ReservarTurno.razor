@@ -1,0 +1,198 @@
+@page "/turnos"
+@implements IDisposable
+@inject ApiClient Api
+@inject SesionService Sesion
+@inject NavigationManager Nav
+
+<PageTitle>Reservar turno — Atelier</PageTitle>
+
+<div class="page">
+    <p class="eyebrow">TURNOS</p>
+    <h1 class="page-title">Reservá tu turno</h1>
+    <p class="page-lead">Elegí el servicio, el día y el horario que te quede cómodo.@if (Horario is not null) { <text> Atendemos de @Horario.Apertura a @Horario.Cierre h.</text> }</p>
+
+    @if (Reservado is not null)
+    {
+        <div class="card narrow center">
+            <h2 class="card-title">¡Listo! Te esperamos</h2>
+            <p><b>@Reservado.Servicio</b></p>
+            <p class="big-date">@Formato.FechaLarga(Reservado.Inicio) · @Formato.Hora(Reservado.Inicio) h</p>
+            <p class="hint">Si no podés venir, cancelalo desde Mi cuenta.</p>
+            <div class="actions-row">
+                <a class="button button-dark" href="/mi-cuenta">VER MIS TURNOS <span>↗</span></a>
+                <button class="button button-outline" @onclick="Reiniciar">RESERVAR OTRO <span>↗</span></button>
+            </div>
+        </div>
+    }
+    else if (Servicios is null)
+    {
+        @if (Error is not null) { <p class="alert alert-error">@Error</p> }
+        else { <p class="page-loading">Cargando servicios…</p> }
+    }
+    else
+    {
+        <section class="card">
+            <h2 class="card-title">1. Servicio</h2>
+            <div class="choice-grid">
+                @foreach (var s in Servicios)
+                {
+                    <button class="choice @(ServicioElegido?.Id == s.Id ? "selected" : "")" @onclick="() => ElegirServicioAsync(s)">
+                        <b>@s.Nombre</b>
+                        <small>@s.Descripcion</small>
+                        <span>@Formato.Plata(s.Precio) · @Formato.Duracion(s.DuracionMinutos)</span>
+                    </button>
+                }
+            </div>
+        </section>
+
+        @if (ServicioElegido is not null)
+        {
+            <section class="card">
+                <h2 class="card-title">2. Día</h2>
+                <div class="day-grid">
+                    @foreach (var dia in ProximosDias)
+                    {
+                        <button class="day @(DiaElegido == dia ? "selected" : "")" @onclick="() => ElegirDiaAsync(dia)">
+                            <small>@dia.ToString("ddd", Ar)</small>
+                            <b>@dia.Day</b>
+                            <small>@dia.ToString("MMM", Ar)</small>
+                        </button>
+                    }
+                </div>
+            </section>
+        }
+
+        @if (DiaElegido is not null)
+        {
+            <section class="card">
+                <h2 class="card-title">3. Horario</h2>
+                @if (Horarios is null)
+                {
+                    <p class="page-loading">Buscando horarios libres…</p>
+                }
+                else if (Horarios.Count == 0)
+                {
+                    <p class="empty">No quedan horarios libres ese día. Probá con otro.</p>
+                }
+                else
+                {
+                    <div class="slot-grid">
+                        @foreach (var h in Horarios)
+                        {
+                            <button class="slot @(HorarioElegido == h ? "selected" : "")" @onclick="() => HorarioElegido = h">@Formato.Hora(h)</button>
+                        }
+                    </div>
+                }
+            </section>
+        }
+
+        @if (HorarioElegido is not null)
+        {
+            <section class="card">
+                <h2 class="card-title">4. Confirmá</h2>
+                <p class="big-date">@ServicioElegido!.Nombre · @Formato.FechaLarga(HorarioElegido.Value) · @Formato.Hora(HorarioElegido.Value) h</p>
+                <label class="field">
+                    <span>¿Algo que debamos saber? <em>(opcional)</em></span>
+                    <textarea class="input" rows="2" @bind="Notas" maxlength="300" placeholder="Por ejemplo: quiero un corte en capas"></textarea>
+                </label>
+
+                @if (Error is not null) { <p class="alert alert-error">@Error</p> }
+
+                @if (Sesion.Logueado)
+                {
+                    <button class="button button-dark" @onclick="ReservarAsync" disabled="@Enviando">
+                        @(Enviando ? "RESERVANDO…" : "CONFIRMAR TURNO") <span>↗</span>
+                    </button>
+                }
+                else
+                {
+                    <p class="hint">Para reservar necesitás una cuenta.</p>
+                    <a class="button button-dark" href="/ingresar?volver=/turnos">INGRESAR PARA RESERVAR <span>↗</span></a>
+                }
+            </section>
+        }
+    }
+</div>
+
+@code {
+    private static readonly System.Globalization.CultureInfo Ar = System.Globalization.CultureInfo.GetCultureInfo("es-AR");
+
+    private List<Servicio>? Servicios;
+    private Servicio? ServicioElegido;
+    private DateOnly? DiaElegido;
+    private List<DateTime>? Horarios;
+    private DateTime? HorarioElegido;
+    private string? Notas;
+    private string? Error;
+    private bool Enviando;
+    private Turno? Reservado;
+
+    private HorarioAtencion? Horario;
+
+    // Los próximos 12 días en que abre la peluquería.
+    private IEnumerable<DateOnly> ProximosDias =>
+        Enumerable.Range(0, 35)
+            .Select(i => DateOnly.FromDateTime(DateTime.Today.AddDays(i)))
+            .Where(d => Horario is null || Horario.AbreEl(d))
+            .Take(12);
+
+    private void Refrescar() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Sesion.Cambio -= Refrescar;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Sesion.Cambio += Refrescar;
+        Horario = (await Api.HorarioAsync()).Dato;
+        var r = await Api.ServiciosAsync();
+        Servicios = r.Dato;
+        Error = r.Error;
+    }
+
+    private async Task ElegirServicioAsync(Servicio s)
+    {
+        ServicioElegido = s;
+        HorarioElegido = null;
+        if (DiaElegido is not null) await CargarHorariosAsync();
+    }
+
+    private async Task ElegirDiaAsync(DateOnly dia)
+    {
+        DiaElegido = dia;
+        HorarioElegido = null;
+        await CargarHorariosAsync();
+    }
+
+    private async Task CargarHorariosAsync()
+    {
+        Horarios = null;
+        Error = null;
+        var r = await Api.HorariosLibresAsync(ServicioElegido!.Id, DiaElegido!.Value);
+        Horarios = r.Dato ?? [];
+        Error = r.Error;
+    }
+
+    private async Task ReservarAsync()
+    {
+        Error = null;
+        Enviando = true;
+        var r = await Api.ReservarTurnoAsync(ServicioElegido!.Id, HorarioElegido!.Value, Notas);
+        Enviando = false;
+
+        if (r.Ok) { Reservado = r.Dato; return; }
+
+        Error = r.Error;
+        HorarioElegido = null;
+        await CargarHorariosAsync();
+        Error ??= r.Error;
+    }
+
+    private void Reiniciar()
+    {
+        Reservado = null;
+        ServicioElegido = null;
+        DiaElegido = null;
+        Horarios = null;
+        HorarioElegido = null;
+        Notas = null;
+    }
+}

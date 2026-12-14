@@ -1,0 +1,88 @@
+@inject ApiClient Api
+
+@if (Mensaje is not null) { <p class="alert @(EsError ? "alert-error" : "alert-ok")">@Mensaje</p> }
+
+@if (Form is null)
+{
+    <p class="page-loading">Cargando…</p>
+}
+else
+{
+    <form class="card form admin-form" @onsubmit="GuardarAsync" @onsubmit:preventDefault>
+        <h3 class="card-title">Envío a domicilio</h3>
+        <div class="form-grid">
+            <label class="field">
+                <span>Costo del envío ($)</span>
+                <input class="input" type="number" min="0" step="100" @bind="Form.CostoEnvio" required />
+                <small class="hint">Poné 0 si el envío es siempre gratis.</small>
+            </label>
+            <label class="field">
+                <span>Envío gratis en compras desde ($)</span>
+                <input class="input" type="number" min="0" step="1000" @bind="Form.EnvioGratisDesde" required />
+                <small class="hint">Ejemplo: con @Formato.Plata(Form.EnvioGratisDesde), una compra de @Formato.Plata(Form.EnvioGratisDesde) o más no paga envío.</small>
+            </label>
+        </div>
+
+        <h3 class="card-title">Datos para transferencias</h3>
+        <div class="form-grid">
+            <label class="field"><span>Alias o CBU/CVU</span><input class="input" @bind="Form.AliasTransferencia" required maxlength="60" /></label>
+            <label class="field"><span>Titular de la cuenta</span><input class="input" @bind="Form.TitularCuenta" required maxlength="100" /></label>
+        </div>
+
+        <div class="actions-row">
+            <button class="button button-dark" type="submit" disabled="@Guardando">@(Guardando ? "GUARDANDO…" : "GUARDAR CAMBIOS") <span>↗</span></button>
+        </div>
+    </form>
+
+    <div class="card">
+        <h3 class="card-title">Tarjetas y Mercado Pago</h3>
+        @if (MercadoPagoConfigurado)
+        {
+            <p><span class="badge badge-pagado">Activo</span> Los clientes pueden pagar con tarjeta de crédito, débito y dinero en cuenta de Mercado Pago.</p>
+        }
+        else
+        {
+            <p><span class="badge badge-pendiente">Sin configurar</span> Todavía no se puede pagar con tarjeta: falta conectar tu cuenta de Mercado Pago.</p>
+            <p class="hint">Hay que cargar en la API la clave ("Access Token") de tu cuenta de Mercado Pago, con el comando <code>dotnet user-secrets set "MercadoPago:AccessToken" "TU-CLAVE"</code> dentro de la carpeta Peluqueria web.Api, y reiniciar la API.</p>
+        }
+    </div>
+}
+
+@code {
+    private ConfigTiendaForm? Form;
+    private bool MercadoPagoConfigurado;
+    private bool Guardando;
+    private string? Mensaje;
+    private bool EsError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var r = await Api.ConfigTiendaAsync();
+        if (r.Ok) Aplicar(r.Dato!);
+        else { Mensaje = r.Error; EsError = true; }
+    }
+
+    private async Task GuardarAsync()
+    {
+        Guardando = true;
+        var r = await Api.GuardarConfigTiendaAsync(Form!);
+        Guardando = false;
+        if (r.Ok)
+        {
+            Aplicar(r.Dato!);
+            Mensaje = "Se guardaron los cambios. Ya se ven en la pantalla de compra.";
+            EsError = false;
+        }
+        else
+        {
+            Mensaje = r.Error;
+            EsError = true;
+        }
+    }
+
+    private void Aplicar(ConfigTienda c)
+    {
+        Form = ConfigTiendaForm.Desde(c);
+        MercadoPagoConfigurado = c.MercadoPagoConfigurado;
+    }
+}

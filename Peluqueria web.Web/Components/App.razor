@@ -1,5 +1,5 @@
 ﻿<!DOCTYPE html>
-<html lang="en">
+<html lang="es">
 
 <head>
     <meta charset="utf-8"/>
@@ -9,13 +9,19 @@
     <link rel="stylesheet" href="app.css"/>
     <link rel="stylesheet" href="Peluqueria web.Web.styles.css"/>
     <ImportMap/>
-    <HeadOutlet @rendermode="InteractiveServer"/>
+    <HeadOutlet @rendermode="SinPrerender"/>
 </head>
 
 <body>
-<Routes @rendermode="InteractiveServer"/>
+<Routes @rendermode="SinPrerender"/>
 <ReconnectModal/>
 <script src="@Assets["_framework/blazor.web.js"]"></script>
 </body>
 
 </html>
+
+@code {
+    // La página se dibuja directamente en el navegador (sin una versión previa del servidor),
+    // así la sesión guardada se puede leer antes de mostrar "Ingresar" o "Hola, ...".
+    private static readonly IComponentRenderMode SinPrerender = new InteractiveServerRenderMode(prerender: false);
+}

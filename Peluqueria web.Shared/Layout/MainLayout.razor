@@ -1,8 +1,148 @@
 @inherits LayoutComponentBase
+@implements IDisposable
+@inject SesionService Sesion
+@inject CarritoService Carrito
+@inject NavigationManager Nav
+@inject ApiClient Api
 
-@Body
+<div class="storefront" id="inicio">
+    <div class="announcement">@TextoEnvio <span>✦</span> BELLEZA QUE SE SIENTE</div>
+    <header class="store-header">
+        <a class="wordmark" href="/" aria-label="Atelier inicio">ATELIER<span>.</span><small>HAIR & BEAUTY</small></a>
+        <nav class="main-nav" aria-label="Navegación principal">
+            <a href="/#productos">Tienda</a>
+            <a href="/turnos">Turnos</a>
+            <a href="/#ritual">Nuestro ritual</a>
+            <a href="/#contacto">Contacto</a>
+        </nav>
+        <div class="header-actions">
+            @if (Sesion.Listo)
+            {
+                @if (Sesion.Logueado)
+                {
+                    @if (Sesion.EsAdmin)
+                    {
+                        <a class="header-link header-admin" href="/admin">Administración</a>
+                    }
+                    <a class="header-link" href="/mi-cuenta">Hola, @PrimerNombre</a>
+                    <button class="header-link" @onclick="CerrarSesion">Salir</button>
+                }
+                else
+                {
+                    <a class="header-link" href="/ingresar">Ingresar</a>
+                }
+            }
+            <button class="cart-button" @onclick="Carrito.AlternarPanel" aria-label="Abrir bolsa de compras">Bolsa <span>@Carrito.Cantidad</span></button>
+        </div>
+    </header>
+
+    <main>
+        @Body
+    </main>
+
+    <footer id="contacto">
+        <div class="footer-main">
+            <div>
+                <a class="wordmark footer-mark" href="/">ATELIER<span>.</span><small>HAIR & BEAUTY</small></a>
+                <p class="footer-blurb">Tu espacio para descubrir<br />una nueva forma de cuidarte.</p>
+            </div>
+            <div><h4>EXPLORÁ</h4><a href="/#productos">Productos</a><a href="/turnos">Reservar turno</a><a href="/#ritual">Nuestro ritual</a><a href="/mi-cuenta">Mi cuenta</a></div>
+            <div><h4>ENCONTRANOS</h4><a href="https://www.instagram.com/" target="_blank" rel="noopener noreferrer">Instagram ↗</a><a href="https://www.facebook.com/" target="_blank" rel="noopener noreferrer">Facebook ↗</a><a href="https://wa.me/" target="_blank" rel="noopener noreferrer">WhatsApp ↗</a></div>
+            <div class="newsletter"><h4>UNA NOTA DE BELLEZA</h4><p>Novedades, inspiración y favoritos de temporada.</p><div class="newsletter-input"><input type="email" placeholder="Tu email" aria-label="Tu email" /><button aria-label="Suscribirme">→</button></div></div>
+        </div>
+        <div class="footer-bottom"><span>© 2026 ATELIER HAIR & BEAUTY</span><span>HECHO CON ♥ EN BUENOS AIRES</span><span>TURNOS: MARTES A SÁBADO · 9 A 19 H</span></div>
+    </footer>
+
+    @if (Carrito.Abierto)
+    {
+        <div class="cart-backdrop" @onclick="Carrito.Cerrar"></div>
+        <aside class="cart-panel" aria-label="Tu bolsa de compras">
+            <div class="cart-heading">
+                <h2>Tu bolsa <span>(@Carrito.Cantidad)</span></h2>
+                <button @onclick="Carrito.Cerrar" aria-label="Cerrar bolsa">×</button>
+            </div>
+            @if (Carrito.Cantidad == 0)
+            {
+                <p class="empty-cart">Todavía no agregaste productos.<br /><a href="/#productos" @onclick="Carrito.Cerrar">Explorá la colección ↗</a></p>
+            }
+            else
+            {
+                @foreach (var item in Carrito.Items)
+                {
+                    <div class="cart-item">
+                        <div class="cart-thumb @item.Tono">✳</div>
+                        <div>
+                            <b>@item.Nombre</b>
+                            <small>@Formato.Plata(item.Precio) c/u</small>
+                            <div class="qty">
+                                <button @onclick="() => Carrito.CambiarCantidadAsync(item.ProductoId, item.Cantidad - 1)" aria-label="Quitar uno">−</button>
+                                <span>@item.Cantidad</span>
+                                <button @onclick="() => Carrito.CambiarCantidadAsync(item.ProductoId, item.Cantidad + 1)" disabled="@(item.Cantidad >= item.Stock)" aria-label="Agregar uno">+</button>
+                            </div>
+                        </div>
+                        <button @onclick="() => Carrito.QuitarAsync(item.ProductoId)" aria-label="Quitar @item.Nombre">×</button>
+                    </div>
+                }
+                <div class="cart-total"><span>Subtotal</span><b>@Formato.Plata(Carrito.Subtotal)</b></div>
+                <button class="button button-dark checkout-button" @onclick="IrACaja">CONTINUAR CON LA COMPRA <span>↗</span></button>
+                <p class="cart-hint">El envío se calcula en el paso siguiente.</p>
+            }
+        </aside>
+    }
+</div>
 
 <div id="blazor-error-ui" data-nosnippet>
     Ocurrió un error. <a href="." class="reload">Recargar</a>
     <span class="dismiss">×</span>
 </div>
+
+@code {
+    private string PrimerNombre => Sesion.Usuario?.Nombre.Split(' ')[0] ?? "";
+    private OpcionesTienda? Opciones;
+
+    // El monto del envío gratis lo configura el admin en "Envío y pagos".
+    private string TextoEnvio => Opciones switch
+    {
+        null => "ENVÍOS A TODO EL PAÍS",
+        { CostoEnvio: 0 } or { EnvioGratisDesde: 0 } => "ENVÍO GRATIS EN TODAS LAS COMPRAS",
+        _ => $"ENVÍO GRATIS EN COMPRAS DESDE {Formato.Plata(Opciones.EnvioGratisDesde)}",
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        Sesion.Cambio += Refrescar;
+        Carrito.Cambio += Refrescar;
+        Opciones = (await Api.OpcionesTiendaAsync()).Dato;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // El almacenamiento del navegador recién se puede leer después del primer dibujo.
+        if (firstRender)
+        {
+            // Primero el carrito, así cuando las páginas ven la sesión lista ya tienen la bolsa cargada.
+            await Carrito.InicializarAsync();
+            await Sesion.InicializarAsync();
+        }
+    }
+
+    private void IrACaja()
+    {
+        Carrito.Cerrar();
+        Nav.NavigateTo("/finalizar-compra");
+    }
+
+    private async Task CerrarSesion()
+    {
+        await Sesion.CerrarAsync();
+        Nav.NavigateTo("/");
+    }
+
+    private void Refrescar() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Sesion.Cambio -= Refrescar;
+        Carrito.Cambio -= Refrescar;
+    }
+}

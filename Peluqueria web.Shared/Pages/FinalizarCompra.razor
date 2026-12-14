@@ -1,0 +1,237 @@
+@page "/finalizar-compra"
+@implements IDisposable
+@inject ApiClient Api
+@inject CarritoService Carrito
+@inject SesionService Sesion
+@inject NavigationManager Nav
+
+<PageTitle>Finalizar compra — Atelier</PageTitle>
+
+<RequiereSesion AlEstarListo="CargarAsync">
+    <div class="page">
+        @if (PedidoHecho is not null)
+        {
+            <div class="narrow center">
+                <p class="eyebrow">¡GRACIAS POR TU COMPRA!</p>
+                <h1 class="page-title">Recibimos tu pedido n.º @PedidoHecho.Id</h1>
+                <p class="page-lead">Total a pagar: <b>@Formato.Plata(PedidoHecho.Total)</b></p>
+
+                @if (PedidoHecho.MetodoPago == "MercadoPago")
+                {
+                    <div class="card pay-box">
+                        <h3>Falta pagar con Mercado Pago</h3>
+                        @if (Error is not null) { <p class="alert alert-error">@Error</p> }
+                        <p>Tu pedido quedó guardado. Tocá el botón para ir a pagar con tarjeta o con tu cuenta de Mercado Pago.</p>
+                        <button class="button button-dark full" @onclick="IrAPagarAsync" disabled="@Enviando">
+                            @(Enviando ? "ABRIENDO MERCADO PAGO…" : "PAGAR CON MERCADO PAGO") <span>↗</span>
+                        </button>
+                    </div>
+                }
+                else if (PedidoHecho.MetodoPago == "Transferencia" && Opciones is not null)
+                {
+                    <div class="card pay-box">
+                        <h3>Datos para transferir</h3>
+                        <p>Alias: <b>@Opciones.AliasTransferencia</b></p>
+                        <p>Titular: <b>@Opciones.TitularCuenta</b></p>
+                        <p>Importe: <b>@Formato.Plata(PedidoHecho.Total)</b></p>
+                        <p class="hint">Podés transferir desde tu banco o desde cualquier billetera virtual. Cuando recibamos la transferencia, el pedido va a pasar a <b>Pagado</b>.</p>
+                    </div>
+                }
+                else
+                {
+                    <div class="card pay-box">
+                        <h3>Pagás al retirar</h3>
+                        <p>Te esperamos en el local, de martes a sábado de 9 a 19 h. Pagás en efectivo cuando retirás.</p>
+                    </div>
+                }
+
+                <div class="actions-row">
+                    <a class="button button-dark" href="/mi-cuenta">VER MIS PEDIDOS <span>↗</span></a>
+                    <a class="button button-outline" href="/">SEGUIR COMPRANDO <span>↗</span></a>
+                </div>
+            </div>
+        }
+        else if (Cargando)
+        {
+            <p class="page-loading">Cargando…</p>
+        }
+        else if (Carrito.Cantidad == 0)
+        {
+            <div class="narrow center">
+                <h1 class="page-title">Tu bolsa está vacía</h1>
+                <p class="page-lead">Agregá productos para poder comprar.</p>
+                <a class="button button-dark" href="/#productos">IR A LA TIENDA <span>↗</span></a>
+            </div>
+        }
+        else
+        {
+            <p class="eyebrow">ÚLTIMO PASO</p>
+            <h1 class="page-title">Finalizar compra</h1>
+
+            <div class="checkout-grid">
+                <div>
+                    <section class="card">
+                        <h2 class="card-title">1. ¿Cómo lo recibís?</h2>
+                        <label class="option @(Entrega == "Retiro" ? "selected" : "")">
+                            <input type="radio" name="entrega" checked="@(Entrega == "Retiro")" @onchange='() => ElegirEntrega("Retiro")' />
+                            <span><b>Retiro en el local</b><small>Gratis · martes a sábado de 9 a 19 h</small></span>
+                        </label>
+                        <label class="option @(Entrega == "Envio" ? "selected" : "")">
+                            <input type="radio" name="entrega" checked="@(Entrega == "Envio")" @onchange='() => ElegirEntrega("Envio")' />
+                            <span>
+                                <b>Envío a domicilio</b>
+                                <small>
+                                    @if (Opciones is null) { <text>Costo a confirmar</text> }
+                                    else if (CostoEnvio == 0) { <text>¡Gratis! Tu compra supera @Formato.Plata(Opciones.EnvioGratisDesde)</text> }
+                                    else { <text>@Formato.Plata(Opciones.CostoEnvio) · gratis desde @Formato.Plata(Opciones.EnvioGratisDesde)</text> }
+                                </small>
+                            </span>
+                        </label>
+                        @if (Entrega == "Envio")
+                        {
+                            <label class="field">
+                                <span>Dirección de envío</span>
+                                <input class="input" @bind="Direccion" @bind:event="oninput" @bind:after="() => Error = null" placeholder="Calle, número, piso, localidad" maxlength="300" />
+                            </label>
+                        }
+                    </section>
+
+                    <section class="card">
+                        <h2 class="card-title">2. ¿Cómo pagás?</h2>
+                        <label class="option @(Pago == "MercadoPago" ? "selected" : "") @(!MercadoPagoDisponible ? "disabled" : "")">
+                            <input type="radio" name="pago" checked="@(Pago == "MercadoPago")" disabled="@(!MercadoPagoDisponible)" @onchange='() => Pago = "MercadoPago"' />
+                            <span>
+                                <b>Tarjeta de crédito, débito o Mercado Pago</b>
+                                @if (MercadoPagoDisponible)
+                                {
+                                    <small>Visa, Mastercard, American Express, Naranja X, Cabal y más, en cuotas. También débito y dinero en tu cuenta de Mercado Pago.</small>
+                                    <small>Vas a pagar en la página segura de Mercado Pago.</small>
+                                }
+                                else
+                                {
+                                    <small>No disponible por el momento.</small>
+                                }
+                            </span>
+                        </label>
+                        <label class="option @(Pago == "Transferencia" ? "selected" : "")">
+                            <input type="radio" name="pago" checked="@(Pago == "Transferencia")" @onchange='() => Pago = "Transferencia"' />
+                            <span>
+                                <b>Transferencia o billetera virtual</b>
+                                <small>Desde tu banco o desde Ualá, MODO, Naranja X, Cuenta DNI, Personal Pay u otra billetera. Te mostramos el alias al confirmar.</small>
+                            </span>
+                        </label>
+                        <label class="option @(Pago == "Efectivo" ? "selected" : "") @(Entrega != "Retiro" ? "disabled" : "")">
+                            <input type="radio" name="pago" checked="@(Pago == "Efectivo")" disabled="@(Entrega != "Retiro")" @onchange='() => Pago = "Efectivo"' />
+                            <span><b>Efectivo al retirar</b><small>Solo si retirás en el local.</small></span>
+                        </label>
+                    </section>
+                </div>
+
+                <aside class="card summary">
+                    <h2 class="card-title">Tu pedido</h2>
+                    @foreach (var item in Carrito.Items)
+                    {
+                        <div class="summary-line">
+                            <span>@item.Cantidad × @item.Nombre</span>
+                            <span>@Formato.Plata(item.Subtotal)</span>
+                        </div>
+                    }
+                    <div class="summary-line muted"><span>Subtotal</span><span>@Formato.Plata(Carrito.Subtotal)</span></div>
+                    <div class="summary-line muted"><span>Envío</span><span>@(Entrega == "Retiro" ? "Gratis" : CostoEnvio == 0 ? "Gratis" : Formato.Plata(CostoEnvio))</span></div>
+                    <div class="summary-total"><span>Total</span><span>@Formato.Plata(Total)</span></div>
+
+                    @if (Error is not null) { <p class="alert alert-error">@Error</p> }
+
+                    <button class="button button-dark full" @onclick="ConfirmarAsync" disabled="@Enviando">
+                        @(Enviando ? "CONFIRMANDO…" : $"CONFIRMAR PEDIDO · {Formato.Plata(Total)}") <span>↗</span>
+                    </button>
+                    <p class="hint center">Comprás como @Sesion.Usuario?.Nombre (@Sesion.Usuario?.Email)</p>
+                </aside>
+            </div>
+        }
+    </div>
+</RequiereSesion>
+
+@code {
+    private OpcionesTienda? Opciones;
+    private bool Cargando = true;
+    private bool Enviando;
+    private string? Error;
+    private Pedido? PedidoHecho;
+
+    private string Entrega = "Retiro";
+    private string Pago = "Transferencia";
+    private string Direccion = "";
+
+    private decimal CostoEnvio => Opciones?.CalcularEnvio(Carrito.Subtotal) ?? 0;
+    private decimal Total => Carrito.Subtotal + (Entrega == "Envio" ? CostoEnvio : 0);
+
+    protected override void OnInitialized() => Carrito.Cambio += Refrescar;
+    private void Refrescar() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Carrito.Cambio -= Refrescar;
+
+    private async Task CargarAsync()
+    {
+        var opciones = await Api.OpcionesTiendaAsync();
+        Opciones = opciones.Dato;
+        if (MercadoPagoDisponible) Pago = "MercadoPago";
+
+        // Se actualizan precios y stock por si cambiaron desde que se agregaron a la bolsa.
+        var productos = await Api.ProductosAsync();
+        if (productos.Ok) await Carrito.ActualizarAsync(productos.Dato!);
+        else Error = productos.Error;
+
+        Cargando = false;
+    }
+
+    private bool MercadoPagoDisponible => Opciones?.MercadoPagoDisponible == true;
+
+    private void ElegirEntrega(string entrega)
+    {
+        Entrega = entrega;
+        if (entrega != "Retiro" && Pago == "Efectivo") Pago = "Transferencia";
+    }
+
+    // Pide el link a la API y manda al cliente a la página de Mercado Pago.
+    private async Task IrAPagarAsync()
+    {
+        Error = null;
+        Enviando = true;
+        var link = await Api.LinkMercadoPagoAsync(PedidoHecho!.Id);
+        if (!link.Ok)
+        {
+            Enviando = false;
+            Error = link.Error;
+            return;
+        }
+        Nav.NavigateTo(link.Dato!.Url, forceLoad: true);
+    }
+
+    private async Task ConfirmarAsync()
+    {
+        Error = null;
+        if (Entrega == "Envio" && string.IsNullOrWhiteSpace(Direccion))
+        {
+            Error = "Escribí la dirección de envío.";
+            return;
+        }
+
+        Enviando = true;
+        var resultado = await Api.CrearPedidoAsync(Carrito.Items, Entrega, Pago, Entrega == "Envio" ? Direccion : null);
+        Enviando = false;
+
+        if (!resultado.Ok)
+        {
+            Error = resultado.Error;
+            // Si faltó stock, se recargan los productos para mostrar lo que queda.
+            var productos = await Api.ProductosAsync();
+            if (productos.Ok) await Carrito.ActualizarAsync(productos.Dato!);
+            return;
+        }
+
+        PedidoHecho = resultado.Dato;
+        await Carrito.VaciarAsync();
+
+        if (PedidoHecho!.MetodoPago == "MercadoPago") await IrAPagarAsync();
+    }
+}

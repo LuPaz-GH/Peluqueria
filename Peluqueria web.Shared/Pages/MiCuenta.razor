@@ -1,0 +1,136 @@
+@page "/mi-cuenta"
+@inject ApiClient Api
+@inject SesionService Sesion
+@inject NavigationManager Nav
+
+<PageTitle>Mi cuenta — Atelier</PageTitle>
+
+<RequiereSesion AlEstarListo="CargarAsync">
+    <div class="page">
+        <p class="eyebrow">MI CUENTA</p>
+        <h1 class="page-title">Hola, @Sesion.Usuario?.Nombre</h1>
+        <p class="page-lead">@Sesion.Usuario?.Email @(string.IsNullOrEmpty(Sesion.Usuario?.Telefono) ? "" : $"· {Sesion.Usuario.Telefono}")</p>
+
+        @if (Mensaje is not null) { <p class="alert @(MensajeEsError ? "alert-error" : "alert-ok")">@Mensaje</p> }
+
+        <div class="section-row">
+            <h2 class="section-title">Mis turnos</h2>
+            <a class="button button-dark small" href="/turnos">RESERVAR TURNO <span>↗</span></a>
+        </div>
+        @if (Turnos is null)
+        {
+            <p class="page-loading">Cargando…</p>
+        }
+        else if (Turnos.Count == 0)
+        {
+            <p class="empty">Todavía no reservaste ningún turno.</p>
+        }
+        else
+        {
+            <div class="list">
+                @foreach (var t in Turnos)
+                {
+                    <div class="card list-item">
+                        <div>
+                            <b>@t.Servicio</b>
+                            <span class="muted">@Formato.FechaHora(t.Inicio) a @Formato.Hora(t.Fin)</span>
+                            @if (!string.IsNullOrEmpty(t.Notas)) { <span class="muted">Nota: @t.Notas</span> }
+                        </div>
+                        <div class="list-actions">
+                            <span class="badge badge-@t.Estado.ToLowerInvariant()">@t.Estado</span>
+                            @if (t.Estado == "Reservado" && t.Inicio > DateTime.Now)
+                            {
+                                <button class="link-button danger" @onclick="() => CancelarTurnoAsync(t)">Cancelar</button>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+
+        <div class="section-row">
+            <h2 class="section-title">Mis pedidos</h2>
+            <a class="button button-outline small" href="/#productos">IR A LA TIENDA <span>↗</span></a>
+        </div>
+        @if (Pedidos is null)
+        {
+            <p class="page-loading">Cargando…</p>
+        }
+        else if (Pedidos.Count == 0)
+        {
+            <p class="empty">Todavía no hiciste ningún pedido.</p>
+        }
+        else
+        {
+            <div class="list">
+                @foreach (var p in Pedidos)
+                {
+                    <div class="card list-item">
+                        <div>
+                            <b>Pedido n.º @p.Id · @Formato.Plata(p.Total)</b>
+                            <span class="muted">@Formato.FechaHora(p.Fecha) · @Formato.Entrega(p.Entrega) · @Formato.Pago(p.MetodoPago)</span>
+                            <span class="muted">@string.Join(", ", p.Items.Select(i => $"{i.Cantidad} × {i.Producto}"))</span>
+                        </div>
+                        <div class="list-actions">
+                            <span class="badge badge-@p.Estado.ToLowerInvariant()">@p.Estado</span>
+                            @if (p.Estado == "Pendiente")
+                            {
+                                @if (MercadoPagoDisponible)
+                                {
+                                    <button class="button button-dark small" @onclick="() => PagarAsync(p)">PAGAR CON TARJETA <span>↗</span></button>
+                                }
+                                <button class="link-button danger" @onclick="() => CancelarPedidoAsync(p)">Cancelar</button>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+</RequiereSesion>
+
+@code {
+    private List<Turno>? Turnos;
+    private List<Pedido>? Pedidos;
+    private string? Mensaje;
+    private bool MensajeEsError;
+
+    private bool MercadoPagoDisponible;
+
+    private async Task PagarAsync(Pedido pedido)
+    {
+        var link = await Api.LinkMercadoPagoAsync(pedido.Id);
+        if (link.Ok) Nav.NavigateTo(link.Dato!.Url, forceLoad: true);
+        else Mostrar(link.Error, true);
+    }
+
+    private async Task CargarAsync()
+    {
+        MercadoPagoDisponible = (await Api.OpcionesTiendaAsync()).Dato?.MercadoPagoDisponible == true;
+        var turnos = await Api.MisTurnosAsync();
+        var pedidos = await Api.MisPedidosAsync();
+        Turnos = turnos.Dato ?? [];
+        Pedidos = pedidos.Dato ?? [];
+        if (!turnos.Ok || !pedidos.Ok) Mostrar(turnos.Error ?? pedidos.Error, true);
+    }
+
+    private async Task CancelarTurnoAsync(Turno turno)
+    {
+        var r = await Api.CancelarTurnoAsync(turno.Id);
+        if (r.Ok) { Mostrar($"Cancelaste el turno de {turno.Servicio}.", false); await CargarAsync(); }
+        else Mostrar(r.Error, true);
+    }
+
+    private async Task CancelarPedidoAsync(Pedido pedido)
+    {
+        var r = await Api.CancelarPedidoAsync(pedido.Id);
+        if (r.Ok) { Mostrar($"Cancelaste el pedido n.º {pedido.Id}.", false); await CargarAsync(); }
+        else Mostrar(r.Error, true);
+    }
+
+    private void Mostrar(string? mensaje, bool esError)
+    {
+        Mensaje = mensaje;
+        MensajeEsError = esError;
+    }
+}

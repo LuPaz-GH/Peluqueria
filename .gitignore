@@ -3,3 +3,10 @@ obj/
 /packages/
 riderModule.iml
 /_ReSharper.Caches/
+# Base de datos local de la API (SQLite)
+*.db
+*.db-shm
+*.db-wal
+
+# Configuración de la tienda que guarda el panel de administración
+tienda-config.json

@@ -1,0 +1,41 @@
+@page "/admin"
+
+<PageTitle>Administración — Atelier</PageTitle>
+
+<RequiereSesion SoloAdmin="true">
+    <div class="page wide">
+        <p class="eyebrow">ADMINISTRACIÓN</p>
+        <h1 class="page-title">Panel de la peluquería</h1>
+
+        <div class="tabs" role="tablist">
+            @foreach (var (clave, nombre) in Pestanas)
+            {
+                <button class="tab @(Activa == clave ? "active" : "")" role="tab" @onclick="() => Activa = clave">@nombre</button>
+            }
+        </div>
+
+        @switch (Activa)
+        {
+            case "pedidos": <AdminPedidos /> break;
+            case "turnos": <AdminTurnos /> break;
+            case "productos": <AdminProductos /> break;
+            case "servicios": <AdminServicios /> break;
+            case "clientes": <AdminClientes /> break;
+            case "configuracion": <AdminConfiguracion /> break;
+        }
+    </div>
+</RequiereSesion>
+
+@code {
+    private static readonly (string, string)[] Pestanas =
+    [
+        ("pedidos", "Pedidos"),
+        ("turnos", "Turnos"),
+        ("productos", "Productos"),
+        ("servicios", "Servicios"),
+        ("clientes", "Clientes"),
+        ("configuracion", "Envío y pagos"),
+    ];
+
+    private string Activa = "pedidos";
+}

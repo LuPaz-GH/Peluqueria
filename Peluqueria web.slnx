@@ -1,4 +1,5 @@
 <Solution>
+  <Project Path="Peluqueria web.Api/Peluqueria web.Api.csproj" />
   <Project Path="Peluqueria web.Shared/Peluqueria web.Shared.csproj" />
   <Project Path="Peluqueria web.Web/Peluqueria web.Web.csproj" />
   <Project Path="Peluqueria web/Peluqueria web.csproj" />

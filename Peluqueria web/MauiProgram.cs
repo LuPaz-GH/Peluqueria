@@ -16,6 +16,16 @@ public static class MauiProgram
         // Add device-specific services used by the Peluqueria_web.Shared project
         builder.Services.AddSingleton<IFormFactor, FormFactor>();
 
+        // Conexión con la API de la peluquería.
+        // En el emulador de Android, "localhost" de la compu es 10.0.2.2.
+        var apiUrl = DeviceInfo.Platform == DevicePlatform.Android ? "http://10.0.2.2:5013/" : "http://localhost:5013/";
+        builder.Services.AddSingleton<IAlmacenLocal, AlmacenLocalMaui>();
+        builder.Services.AddScoped<SesionService>();
+        builder.Services.AddScoped<CarritoService>();
+        builder.Services.AddScoped(sp => new ApiClient(
+            new HttpClient { BaseAddress = new Uri(apiUrl), Timeout = TimeSpan.FromSeconds(15) },
+            sp.GetRequiredService<SesionService>()));
+
         builder.Services.AddMauiBlazorWebView();
 
 #if DEBUG

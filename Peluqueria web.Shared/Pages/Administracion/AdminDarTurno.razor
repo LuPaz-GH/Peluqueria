@@ -1,0 +1,205 @@
+@* Formulario del admin para dar un turno (alguien que llamó por teléfono o vino al local). *@
+@inject ApiClient Api
+
+<div class="card admin-form">
+    <h3 class="card-title">Dar un turno</h3>
+
+    <h4 class="step-title">1. Cliente</h4>
+    <div class="segmented">
+        <button type="button" class="@(ClienteNuevo ? "" : "active")" @onclick="() => ClienteNuevo = false">Ya tiene cuenta</button>
+        <button type="button" class="@(ClienteNuevo ? "active" : "")" @onclick="() => { ClienteNuevo = true; ClienteElegido = null; }">Cliente nuevo</button>
+    </div>
+
+    @if (!ClienteNuevo)
+    {
+        @if (ClienteElegido is not null)
+        {
+            <div class="picked">
+                <span><b>@ClienteElegido.Nombre</b> <span class="muted">@Contacto(ClienteElegido)</span></span>
+                <button type="button" class="link-button" @onclick="() => ClienteElegido = null">Cambiar</button>
+            </div>
+        }
+        else
+        {
+            <label class="field">
+                <span>Buscar cliente</span>
+                <input class="input" @bind="Busqueda" @bind:event="oninput" placeholder="Nombre, email o teléfono" />
+            </label>
+            @if (Clientes is null)
+            {
+                <p class="page-loading">Cargando clientes…</p>
+            }
+            else
+            {
+                var encontrados = Encontrados.Take(6).ToList();
+                @if (encontrados.Count == 0)
+                {
+                    <p class="empty">No encontramos a nadie. Usá <b>Cliente nuevo</b>.</p>
+                }
+                else
+                {
+                    <div class="pick-list">
+                        @foreach (var c in encontrados)
+                        {
+                            <button type="button" class="pick" @onclick="() => ClienteElegido = c">
+                                <b>@c.Nombre</b> <span class="muted">@Contacto(c)</span>
+                            </button>
+                        }
+                    </div>
+                }
+            }
+        }
+    }
+    else
+    {
+        <div class="form-grid">
+            <label class="field"><span>Nombre y apellido</span><input class="input" @bind="NuevoNombre" maxlength="100" /></label>
+            <label class="field"><span>Teléfono</span><input class="input" type="tel" @bind="NuevoTelefono" maxlength="30" /></label>
+            <label class="field"><span>Email <em>(opcional)</em></span><input class="input" type="email" @bind="NuevoEmail" /></label>
+        </div>
+        <p class="hint">Si después se registra en la página con ese email, va a ver el turno en su cuenta.</p>
+    }
+
+    <h4 class="step-title">2. Servicio</h4>
+    @if (Servicios is null)
+    {
+        <p class="page-loading">Cargando…</p>
+    }
+    else
+    {
+        <div class="choice-grid">
+            @foreach (var s in Servicios)
+            {
+                <button type="button" class="choice @(ServicioElegido?.Id == s.Id ? "selected" : "")" @onclick="() => ElegirServicioAsync(s)">
+                    <b>@s.Nombre</b>
+                    <span>@Formato.Plata(s.Precio) · @Formato.Duracion(s.DuracionMinutos)</span>
+                </button>
+            }
+        </div>
+    }
+
+    @if (ServicioElegido is not null)
+    {
+        <h4 class="step-title">3. Día y horario</h4>
+        <label class="field inline">
+            <span>Día</span>
+            <input class="input" type="date" min="@DateTime.Today.ToString("yyyy-MM-dd")" @bind="Dia" @bind:after="CargarHorariosAsync" />
+        </label>
+        @if (Horarios is null)
+        {
+            <p class="page-loading">Buscando horarios libres…</p>
+        }
+        else if (Horarios.Count == 0)
+        {
+            <p class="empty">No hay horarios libres ese día (o la peluquería está cerrada).</p>
+        }
+        else
+        {
+            <div class="slot-grid">
+                @foreach (var h in Horarios)
+                {
+                    <button type="button" class="slot @(HorarioElegido == h ? "selected" : "")" @onclick="() => HorarioElegido = h">@Formato.Hora(h)</button>
+                }
+            </div>
+        }
+    }
+
+    @if (HorarioElegido is not null)
+    {
+        <label class="field notes">
+            <span>Notas <em>(opcional)</em></span>
+            <input class="input" @bind="Notas" maxlength="300" placeholder="Por ejemplo: viene con la hija" />
+        </label>
+    }
+
+    @if (Error is not null) { <p class="alert alert-error">@Error</p> }
+
+    <div class="actions-row">
+        <button class="button button-dark" @onclick="ConfirmarAsync" disabled="@(!PuedeConfirmar || Enviando)">
+            @(Enviando ? "GUARDANDO…" : HorarioElegido is null ? "DAR TURNO" : $"DAR TURNO · {Formato.Fecha(HorarioElegido.Value)} {Formato.Hora(HorarioElegido.Value)}") <span>↗</span>
+        </button>
+        <button class="button button-outline" type="button" @onclick="AlCancelar">CANCELAR</button>
+    </div>
+</div>
+
+@code {
+    [Parameter] public EventCallback<Turno> AlCrear { get; set; }
+    [Parameter] public EventCallback AlCancelar { get; set; }
+
+    private List<Usuario>? Clientes;
+    private List<Servicio>? Servicios;
+    private bool ClienteNuevo;
+    private Usuario? ClienteElegido;
+    private string Busqueda = "";
+    private string NuevoNombre = "", NuevoTelefono = "", NuevoEmail = "";
+    private Servicio? ServicioElegido;
+    private DateOnly Dia = DateOnly.FromDateTime(DateTime.Today);
+    private List<DateTime>? Horarios;
+    private DateTime? HorarioElegido;
+    private string? Notas;
+    private string? Error;
+    private bool Enviando;
+
+    private IEnumerable<Usuario> Encontrados => Clientes!
+        .Where(c => !c.EsAdmin)
+        .Where(c => string.IsNullOrWhiteSpace(Busqueda)
+            || c.Nombre.Contains(Busqueda, StringComparison.OrdinalIgnoreCase)
+            || c.Email.Contains(Busqueda, StringComparison.OrdinalIgnoreCase)
+            || (c.Telefono ?? "").Contains(Busqueda, StringComparison.OrdinalIgnoreCase));
+
+    private bool PuedeConfirmar =>
+        HorarioElegido is not null && (ClienteNuevo ? !string.IsNullOrWhiteSpace(NuevoNombre) : ClienteElegido is not null);
+
+    private static string Contacto(Usuario u) =>
+        string.Join(" · ", new[] { u.Email, u.Telefono }.Where(x => !string.IsNullOrWhiteSpace(x)));
+
+    protected override async Task OnInitializedAsync()
+    {
+        var servicios = await Api.ServiciosAsync();
+        var clientes = await Api.UsuariosAsync();
+        Servicios = servicios.Dato ?? [];
+        Clientes = clientes.Dato ?? [];
+        Error = servicios.Error ?? clientes.Error;
+    }
+
+    private async Task ElegirServicioAsync(Servicio s)
+    {
+        ServicioElegido = s;
+        await CargarHorariosAsync();
+    }
+
+    private async Task CargarHorariosAsync()
+    {
+        HorarioElegido = null;
+        Horarios = null;
+        if (ServicioElegido is null) return;
+        var r = await Api.HorariosLibresAsync(ServicioElegido.Id, Dia);
+        Horarios = r.Dato ?? [];
+        Error = r.Error;
+    }
+
+    private async Task ConfirmarAsync()
+    {
+        Error = null;
+        if (ClienteNuevo && string.IsNullOrWhiteSpace(NuevoTelefono) && string.IsNullOrWhiteSpace(NuevoEmail))
+        {
+            Error = "Cargá al menos el teléfono del cliente, para poder avisarle si hay un cambio.";
+            return;
+        }
+
+        Enviando = true;
+        var r = await Api.DarTurnoAsync(ServicioElegido!.Id, HorarioElegido!.Value, Notas,
+            ClienteNuevo ? null : ClienteElegido!.Id,
+            ClienteNuevo ? NuevoNombre : null, ClienteNuevo ? NuevoTelefono : null, ClienteNuevo ? NuevoEmail : null);
+        Enviando = false;
+
+        if (!r.Ok)
+        {
+            Error = r.Error;
+            await CargarHorariosAsync();
+            Error ??= r.Error;
+            return;
+        }
+        await AlCrear.InvokeAsync(r.Dato!);
+    }
+}

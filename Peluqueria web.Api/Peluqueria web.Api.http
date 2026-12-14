@@ -1,0 +1,120 @@
+# Pruebas de la API de la peluquería.
+# En VS Code instalá la extensión "REST Client" y tocá "Send Request" arriba de cada pedido.
+# Primero arrancá la API:  dotnet run  (dentro de la carpeta Peluqueria web.Api)
+
+@api = http://localhost:5013/api
+
+# Después de hacer login, copiá el "token" de la respuesta y pegalo acá:
+@token = PEGAR_TOKEN_ACA
+
+### Ver productos
+GET {{api}}/productos
+
+### Productos de una categoría
+GET {{api}}/productos?categoria=Styling
+
+### Ver servicios (corte, color...)
+GET {{api}}/servicios
+
+### Horarios libres para un servicio en un día
+GET {{api}}/turnos/disponibles?servicioId=1&fecha=2026-12-15
+
+### Crear una cuenta
+POST {{api}}/auth/registro
+Content-Type: application/json
+
+{
+  "nombre": "Ana Pérez",
+  "email": "ana@ejemplo.com",
+  "password": "secreta1",
+  "telefono": "1122334455"
+}
+
+### Iniciar sesión (cliente)
+POST {{api}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "ana@ejemplo.com",
+  "password": "secreta1"
+}
+
+### Iniciar sesión (admin)
+POST {{api}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "admin@peluqueria.com",
+  "password": "Admin123!"
+}
+
+### Quién soy
+GET {{api}}/auth/yo
+Authorization: Bearer {{token}}
+
+### Reservar un turno
+POST {{api}}/turnos
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "servicioId": 1,
+  "inicio": "2026-12-15T10:00:00",
+  "notas": "Corte en capas"
+}
+
+### Mis turnos
+GET {{api}}/turnos/mios
+Authorization: Bearer {{token}}
+
+### Cancelar un turno
+POST {{api}}/turnos/1/cancelar
+Authorization: Bearer {{token}}
+
+### Confirmar el carrito (crear pedido)
+POST {{api}}/pedidos
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "items": [
+    { "productoId": 1, "cantidad": 2 },
+    { "productoId": 3, "cantidad": 1 }
+  ],
+  "direccionEnvio": "Av. Siempreviva 742"
+}
+
+### Mis pedidos
+GET {{api}}/pedidos/mios
+Authorization: Bearer {{token}}
+
+### --- Solo admin ---
+
+### Agenda del día
+GET {{api}}/turnos?fecha=2026-12-15
+Authorization: Bearer {{token}}
+
+### Todos los pedidos pendientes
+GET {{api}}/pedidos?estado=Pendiente
+Authorization: Bearer {{token}}
+
+### Marcar pedido como pagado
+PUT {{api}}/pedidos/1/estado
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "estado": "Pagado" }
+
+### Crear producto
+POST {{api}}/productos
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "nombre": "Serum Brillo",
+  "categoria": "Styling",
+  "tamanio": "30 ml",
+  "precio": 19900,
+  "etiqueta": "NUEVO",
+  "stock": 10
+}

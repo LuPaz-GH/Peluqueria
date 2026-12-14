@@ -1,0 +1,50 @@
+@inject ApiClient Api
+
+@if (Error is not null) { <p class="alert alert-error">@Error</p> }
+
+@if (Usuarios is null)
+{
+    <p class="page-loading">Cargando…</p>
+}
+else
+{
+    <label class="field inline">
+        <span>Buscar</span>
+        <input class="input" @bind="Busqueda" @bind:event="oninput" placeholder="Nombre o email" />
+    </label>
+    <p class="hint">@Filtrados.Count() persona(s)</p>
+    <div class="table-wrap">
+        <table class="data-table">
+            <thead><tr><th>Nombre</th><th>Email</th><th>Teléfono</th><th>Tipo</th></tr></thead>
+            <tbody>
+                @foreach (var u in Filtrados)
+                {
+                    <tr>
+                        <td><b>@u.Nombre</b></td>
+                        <td><a href="mailto:@u.Email">@u.Email</a></td>
+                        <td>@u.Telefono</td>
+                        <td><span class="badge @(u.EsAdmin ? "badge-enviado" : "badge-reservado")">@(u.EsAdmin ? "Admin" : "Cliente")</span></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    private List<Usuario>? Usuarios;
+    private string? Error;
+    private string Busqueda = "";
+
+    private IEnumerable<Usuario> Filtrados => string.IsNullOrWhiteSpace(Busqueda)
+        ? Usuarios!
+        : Usuarios!.Where(u => u.Nombre.Contains(Busqueda, StringComparison.OrdinalIgnoreCase)
+                            || u.Email.Contains(Busqueda, StringComparison.OrdinalIgnoreCase));
+
+    protected override async Task OnInitializedAsync()
+    {
+        var r = await Api.UsuariosAsync();
+        Usuarios = r.Dato ?? [];
+        Error = r.Error;
+    }
+}

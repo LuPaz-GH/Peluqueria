@@ -1,0 +1,116 @@
+@inject ApiClient Api
+
+<div class="toolbar">
+    <button class="button button-dark small" @onclick="Nuevo">+ NUEVO PRODUCTO</button>
+</div>
+
+@if (Mensaje is not null) { <p class="alert @(EsError ? "alert-error" : "alert-ok")">@Mensaje</p> }
+
+@if (Form is not null)
+{
+    <form class="card form admin-form" @onsubmit="GuardarAsync" @onsubmit:preventDefault>
+        <h3 class="card-title">@(EditandoId is null ? "Nuevo producto" : $"Editar: {Form.Nombre}")</h3>
+        <div class="form-grid">
+            <label class="field"><span>Nombre</span><input class="input" @bind="Form.Nombre" required maxlength="100" /></label>
+            <label class="field">
+                <span>Categoría</span>
+                <input class="input" @bind="Form.Categoria" list="categorias" required maxlength="50" />
+                <datalist id="categorias">@foreach (var c in Categorias) { <option value="@c" /> }</datalist>
+            </label>
+            <label class="field"><span>Precio ($)</span><input class="input" type="number" min="0" step="100" @bind="Form.Precio" required /></label>
+            <label class="field"><span>Stock (unidades)</span><input class="input" type="number" min="0" step="1" @bind="Form.Stock" required /></label>
+            <label class="field"><span>Tamaño</span><input class="input" @bind="Form.Tamanio" placeholder="250 ml" maxlength="30" /></label>
+            <label class="field"><span>Etiqueta</span><input class="input" @bind="Form.Etiqueta" placeholder="NUEVO, BEST SELLER…" maxlength="30" /></label>
+            <label class="field"><span>Nombre en el frasco</span><input class="input" @bind="Form.NombreCorto" placeholder="Repair" maxlength="30" /></label>
+            <label class="field">
+                <span>Color de la tarjeta</span>
+                <select class="input" @bind="Form.Tono">
+                    <option value="sand">Arena</option><option value="rose">Rosa</option><option value="sage">Verde</option><option value="blue">Celeste</option>
+                </select>
+            </label>
+        </div>
+        <label class="check"><input type="checkbox" @bind="Form.Activo" /> Se muestra en la tienda</label>
+        <div class="actions-row">
+            <button class="button button-dark" type="submit" disabled="@Guardando">@(Guardando ? "GUARDANDO…" : "GUARDAR") <span>↗</span></button>
+            <button class="button button-outline" type="button" @onclick="Cancelar">CANCELAR</button>
+        </div>
+    </form>
+}
+
+@if (Productos is null)
+{
+    <p class="page-loading">Cargando…</p>
+}
+else
+{
+    <div class="table-wrap">
+        <table class="data-table">
+            <thead><tr><th>Producto</th><th>Categoría</th><th>Precio</th><th>Stock</th><th>Estado</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var p in Productos)
+                {
+                    <tr class="@(p.Activo ? "" : "row-muted")">
+                        <td><b>@p.Nombre</b><div class="muted">@p.Tamanio</div></td>
+                        <td>@p.Categoria</td>
+                        <td>@Formato.Plata(p.Precio)</td>
+                        <td class="@(p.Stock <= 3 ? "warn" : "")">@p.Stock</td>
+                        <td><span class="badge @(p.Activo ? "badge-pagado" : "badge-cancelado")">@(p.Activo ? "Visible" : "Oculto")</span></td>
+                        <td class="row-actions">
+                            <button class="link-button" @onclick="() => Editar(p)">Editar</button>
+                            <button class="link-button" @onclick="() => AlternarVisibleAsync(p)">@(p.Activo ? "Ocultar" : "Mostrar")</button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <p class="hint">Los productos no se borran: se ocultan, así los pedidos viejos siguen mostrando qué se compró.</p>
+}
+
+@code {
+    private List<Producto>? Productos;
+    private ProductoForm? Form;
+    private int? EditandoId;
+    private bool Guardando;
+    private string? Mensaje;
+    private bool EsError;
+
+    private IEnumerable<string> Categorias => Productos?.Select(p => p.Categoria).Distinct().Order() ?? Enumerable.Empty<string>();
+
+    protected override Task OnInitializedAsync() => CargarAsync();
+
+    private async Task CargarAsync()
+    {
+        var r = await Api.ProductosAsync(incluirInactivos: true);
+        Productos = r.Dato ?? [];
+        if (!r.Ok) { Mensaje = r.Error; EsError = true; }
+    }
+
+    private void Nuevo() { EditandoId = null; Form = new ProductoForm(); Mensaje = null; }
+    private void Editar(Producto p) { EditandoId = p.Id; Form = ProductoForm.Desde(p); Mensaje = null; }
+    private void Cancelar() { Form = null; EditandoId = null; }
+
+    private async Task GuardarAsync()
+    {
+        if (Form is null) return;
+        Guardando = true;
+        var r = EditandoId is null ? await Api.CrearProductoAsync(Form) : await Api.EditarProductoAsync(EditandoId.Value, Form);
+        Guardando = false;
+
+        if (!r.Ok) { Mensaje = r.Error; EsError = true; return; }
+        Mensaje = $"Se guardó {r.Dato!.Nombre}.";
+        EsError = false;
+        Cancelar();
+        await CargarAsync();
+    }
+
+    private async Task AlternarVisibleAsync(Producto p)
+    {
+        var form = ProductoForm.Desde(p);
+        form.Activo = !p.Activo;
+        var r = await Api.EditarProductoAsync(p.Id, form);
+        Mensaje = r.Ok ? $"{p.Nombre} ahora está {(form.Activo ? "visible" : "oculto")} en la tienda." : r.Error;
+        EsError = !r.Ok;
+        await CargarAsync();
+    }
+}
