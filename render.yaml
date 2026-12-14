@@ -1,0 +1,35 @@
+# Publicación en Render (https://render.com): New > Blueprint > elegir este repositorio.
+# Los valores con "sync: false" los pide Render al crear (no se guardan en GitHub).
+services:
+  - type: web
+    name: peluqueria-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./deploy/Api.Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/servicios
+    envVars:
+      - key: ConnectionStrings__Peluqueria
+        sync: false          # la conexión de Neon: postgresql://usuario:clave@servidor/base?sslmode=require
+      - key: Jwt__Key
+        generateValue: true  # Render inventa una clave secreta larga
+      - key: Admin__Email
+        sync: false
+      - key: Admin__Password
+        sync: false
+      - key: MercadoPago__AccessToken
+        sync: false          # opcional: dejalo vacío si todavía no usás Mercado Pago
+      - key: MercadoPago__UrlWeb
+        sync: false          # dirección de la web, ej: https://peluqueria-web.onrender.com/
+      - key: MercadoPago__UrlPublicaApi
+        sync: false          # dirección de la API, ej: https://peluqueria-api.onrender.com/
+
+  - type: web
+    name: peluqueria-web
+    runtime: docker
+    plan: free
+    dockerfilePath: ./deploy/Web.Dockerfile
+    dockerContext: .
+    envVars:
+      - key: Api__Url
+        sync: false          # dirección de la API, ej: https://peluqueria-api.onrender.com/

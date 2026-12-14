@@ -12,9 +12,22 @@ using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// ---------- Base de datos (SQLite: un archivo peluqueria.db) ----------
+// ---------- Base de datos ----------
+// En tu compu: SQLite (un archivo peluqueria.db).
+// Publicada en internet: PostgreSQL, si ConnectionStrings:Peluqueria empieza con
+// "postgres://", "postgresql://" o "Host=" (por ejemplo, la que da Neon).
+var conexion = builder.Configuration.GetConnectionString("Peluqueria") ?? "Data Source=peluqueria.db";
+var usarPostgres = ConexionBaseDatos.EsPostgres(conexion);
+if (usarPostgres)
+{
+    // Las fechas se guardan tal cual, en hora de la peluquería (igual que con SQLite).
+    AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
+}
 builder.Services.AddDbContext<PeluqueriaDbContext>(options =>
-    options.UseSqlite(builder.Configuration.GetConnectionString("Peluqueria")));
+{
+    if (usarPostgres) options.UseNpgsql(ConexionBaseDatos.ANpgsql(conexion));
+    else options.UseSqlite(conexion);
+});
 
 // ---------- Login con token (JWT) ----------
 var jwtKey = builder.Configuration["Jwt:Key"];
@@ -114,6 +127,9 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
-app.MapGet("/", () => Results.Redirect("/scalar")).ExcludeFromDescription();
+if (app.Environment.IsDevelopment())
+    app.MapGet("/", () => Results.Redirect("/scalar")).ExcludeFromDescription();
+else
+    app.MapGet("/", () => Results.Text("API de la peluquería funcionando.")).ExcludeFromDescription();
 
 app.Run();

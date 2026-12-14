@@ -1,0 +1,10 @@
+**/bin/
+**/obj/
+**/*.db
+**/*.db-shm
+**/*.db-wal
+**/tienda-config.json
+**/appsettings.Development.json
+.git/
+.vs/
+Peluqueria web/

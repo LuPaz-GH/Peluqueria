@@ -14,8 +14,12 @@ public class PeluqueriaDbContext(DbContextOptions<PeluqueriaDbContext> options) 
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
-        // SQLite no sabe sumar ni ordenar "decimal", así que los guardamos como número real.
-        configurationBuilder.Properties<decimal>().HaveConversion<double>();
+        // SQLite no sabe sumar ni ordenar "decimal", así que ahí los guardamos como número real.
+        // PostgreSQL sí los maneja bien, así que se guardan como decimal exacto.
+        if (Database.IsSqlite())
+            configurationBuilder.Properties<decimal>().HaveConversion<double>();
+        else
+            configurationBuilder.Properties<decimal>().HavePrecision(18, 2);
 
         // Los estados se guardan como texto ("Reservado", "Pagado"...) para que se lean fácil.
         configurationBuilder.Properties<Rol>().HaveConversion<string>();
