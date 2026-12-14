@@ -16,7 +16,9 @@ var builder = WebApplication.CreateBuilder(args);
 // En tu compu: SQLite (un archivo peluqueria.db).
 // Publicada en internet: PostgreSQL, si ConnectionStrings:Peluqueria empieza con
 // "postgres://", "postgresql://" o "Host=" (por ejemplo, la que da Neon).
-var conexion = builder.Configuration.GetConnectionString("Peluqueria") ?? "Data Source=peluqueria.db";
+// (Se limpian espacios, saltos de línea y comillas que a veces se cuelan al pegarla.)
+var conexion = (builder.Configuration.GetConnectionString("Peluqueria") ?? "Data Source=peluqueria.db")
+    .Trim().Trim('"', '\'').Trim();
 var usarPostgres = ConexionBaseDatos.EsPostgres(conexion);
 if (usarPostgres)
 {
