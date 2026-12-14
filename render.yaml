@@ -5,6 +5,7 @@ services:
     name: peluqueria-api
     runtime: docker
     plan: free
+    region: virginia     # misma región que la base de datos de Neon (AWS US East 1)
     dockerfilePath: ./deploy/Api.Dockerfile
     dockerContext: .
     healthCheckPath: /api/servicios
@@ -28,6 +29,7 @@ services:
     name: peluqueria-web
     runtime: docker
     plan: free
+    region: virginia     # misma región que la base de datos de Neon (AWS US East 1)
     dockerfilePath: ./deploy/Web.Dockerfile
     dockerContext: .
     envVars:
