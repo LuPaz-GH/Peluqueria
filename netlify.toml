@@ -1,0 +1,12 @@
+# Netlify solo muestra páginas estáticas y esta web necesita un servidor .NET,
+# así que la web está publicada en Render. Este archivo hace que quien entre
+# al link de Netlify vaya directo a la web en Render.
+[build]
+  publish = "netlify"
+  command = "echo 'Sin compilacion: el sitio redirige a Render'"
+
+[[redirects]]
+  from = "/*"
+  to = "https://peluqueria-web-6wde.onrender.com/:splat"
+  status = 301
+  force = true
